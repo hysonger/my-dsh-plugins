@@ -1,0 +1,58 @@
+{
+  "_fixture": {
+    "source": "live",
+    "url": "https://chatgpt.com/backend-api/wham/usage",
+    "status": 200,
+    "capturedAt": "2026-11-20T03:03:00.000Z",
+    "redacted": [
+      "user_id",
+      "account_id",
+      "email"
+    ],
+    "note": "Verbatim capture from Codex Connect's active OAuth account. The quota values are the account's real values at capture time; identity fields are removed because the adapter must never copy them into a row."
+  },
+  "plan_type": "plus",
+  "rate_limit": {
+    "allowed": true,
+    "limit_reached": false,
+    "primary_window": {
+      "used_percent": 13,
+      "limit_window_seconds": 18000,
+      "reset_after_seconds": 10611,
+      "reset_at": 1795125558
+    },
+    "secondary_window": {
+      "used_percent": 84,
+      "limit_window_seconds": 604800,
+      "reset_after_seconds": 200082,
+      "reset_at": 1795315029
+    }
+  },
+  "code_review_rate_limit": null,
+  "additional_rate_limits": null,
+  "model_usage": {
+    "gpt-6-astra": {
+      "available": true,
+      "available_at": null,
+      "credits_would_enable": false
+    }
+  },
+  "credits": {
+    "has_credits": false,
+    "unlimited": false,
+    "overage_limit_reached": false,
+    "balance": "0",
+    "approx_local_messages": [0],
+    "approx_cloud_messages": [0]
+  },
+  "spend_control": {
+    "reached": false,
+    "individual_limit": null
+  },
+  "rate_limit_reached_type": null,
+  "promo": null,
+  "rate_limit_reset_credits": {
+    "available_count": 0,
+    "applicable_available_count": 0
+  }
+}

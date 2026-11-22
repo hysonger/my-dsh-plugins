@@ -38,7 +38,7 @@ const NS = "usageBoard";
 const PANEL_ID = "usage-board";
 
 /** Known provider ids, in display order, mirroring the shared protocol. */
-const PROVIDER_IDS = ["deepseek", "glm", "kimi", "opencode-go"];
+const PROVIDER_IDS = ["deepseek", "glm", "kimi", "opencode-go", "openai-codex"];
 
 /** The URL the panel must use for one provider's envelope. */
 const providerUrl = (id) => `${PROVIDER_PATH}?${PROVIDER_QUERY_PARAM}=${encodeURIComponent(id)}`;
@@ -55,10 +55,11 @@ const requestsFor = (renderer, id) => renderer.requests.filter((request) => requ
  * behaves like the real host, which always answers with a row per requested id.
  */
 const PROVIDER_LABELS = {
-  deepseek: "DeepSeek",
-  glm: "GLM Coding Plan",
-  kimi: "Kimi Code",
+  "deepseek": "DeepSeek",
+  "glm": "GLM Coding Plan",
+  "kimi": "Kimi Code",
   "opencode-go": "OpenCode Go",
+  "openai-codex": "OpenAI Codex",
 };
 
 /** Module aliases the shell's frozen platform table answers for every bundle. */
@@ -410,7 +411,7 @@ function skeletonIds(tree) {
  *   - `body`: envelope every synthetic one-row answer is narrowed from.
  *   - `ok`/`status`/`reject`/`hold`: global response controls. `reject` and
  *     `hold` also accept an array of provider ids to target them independently.
- *   - `providers`: per-provider overrides, e.g. `{ glm: { hold: true } }`.
+ *   - `providers`: per-provider overrides, e.g. `{ "glm": { hold: true } }`.
  *   - `storage`: sessionStorage stand-in (`null` for "no storage at all").
  *   - `browser`: add a fake `document`, IntersectionObserver and clock so the
  *     auto-refresh gate becomes drivable.
@@ -1003,7 +1004,10 @@ test("composer routes map exact DSH provider ids and never guess by name", () =>
   assert.equal(unit.usageProviderForRoute("zai"), "glm");
   assert.equal(unit.usageProviderForRoute("zai-coding-cn"), "glm");
   assert.equal(unit.usageProviderForRoute("opencode-go"), "opencode-go");
-  for (const route of ["openai", "deepseek", "kimi", "glm", "anthropic", "", null, undefined]) {
+  // Deliberate exclusion: Codex Connect already owns the GPT quota ring in the
+  // same composer slot, so the board must not render a second one.
+  assert.equal(unit.usageProviderForRoute("openai-codex"), null);
+  for (const route of ["openai", "deepseek", "glm", "kimi", "anthropic", "", null, undefined]) {
     assert.equal(unit.usageProviderForRoute(route), null, `${String(route)} must stay unsupported`);
   }
 });
@@ -1799,11 +1803,13 @@ test("the 5-hour windows print the exact local reset clock time", () => {
   assert.equal(unit.isFiveHourWindow({ id: "glm.5h" }), true);
   assert.equal(unit.isFiveHourWindow({ id: "kimi.5h" }), true);
   assert.equal(unit.isFiveHourWindow({ id: "opencode-go.5h" }), true);
+  assert.equal(unit.isFiveHourWindow({ id: "openai-codex.5h" }), true);
   assert.equal(unit.isFiveHourWindow({ id: "x", unit: 3 }), true);
   assert.equal(unit.isFiveHourWindow({ id: "x", unit: "5h" }), true);
   assert.equal(unit.isFiveHourWindow({ id: "glm.weekly", unit: 6 }), false);
   assert.equal(unit.isFiveHourWindow({ id: "kimi.weekly" }), false);
   assert.equal(unit.isFiveHourWindow({ id: "opencode-go.weekly" }), false);
+  assert.equal(unit.isFiveHourWindow({ id: "openai-codex.weekly" }), false);
   assert.equal(unit.isFiveHourWindow(null), false);
 
   // English shares the shape, not the Chinese words.
@@ -2052,7 +2058,7 @@ test("(a) a snapshot restored from sessionStorage paints in the FIRST frame, wit
   assert.match(firstText, /GLM Coding Lite/);
   // Providers the cache does not carry get their own skeletons, not one global
   // loading paragraph: the panel says which services are still coming.
-  assert.deepEqual(skeletonIds(first), ["deepseek", "kimi", "opencode-go"]);
+  assert.deepEqual(skeletonIds(first), ["deepseek", "kimi", "opencode-go", "openai-codex"]);
   assert.ok(!firstText.includes("正在读取用量数据"), "a restored snapshot must not show the loading copy");
   assert.equal(findByClass(first, "ub-root").props["data-phase"], "ready");
   // One revalidation read per provider is still allowed to be in flight — the
@@ -2098,13 +2104,13 @@ test("(a3) an unconfigured provider owns no card and no skeleton", async () => {
     },
   });
   const tree = await renderer.render();
-  assert.deepEqual(cardIds(tree), ["deepseek", "kimi", "opencode-go"]);
+  assert.deepEqual(cardIds(tree), ["deepseek", "kimi", "opencode-go", "openai-codex"]);
   assert.deepEqual(skeletonIds(tree), []);
   assert.ok(
     !treeText(tree).includes("GLM Coding Plan"),
     "the unconfigured provider must not be named by a card or the subtitle",
   );
-  assert.equal(findByClass(tree, "ub-subtitle").props.children, "DeepSeek · Kimi Code · OpenCode Go");
+  assert.equal(findByClass(tree, "ub-subtitle").props.children, "DeepSeek · Kimi Code · OpenCode Go · OpenAI Codex");
   // The row is still cached: the next mount knows to hide it immediately
   // instead of flashing a skeleton while it asks again.
   const stored = JSON.parse(renderer.storage.getItem(renderer.storeKey));
@@ -2195,7 +2201,7 @@ test("(c) an in-flight refresh keeps the previous numbers on screen", async () =
   assert.match(whileBusy, /32\.8%/, "the previous numbers must survive an in-flight request");
   assert.ok(!whileBusy.includes("正在读取用量数据"));
   assert.match(whileBusy, /正在刷新…/, "busy is expressed on the freshness line, not by blanking the body");
-  assert.deepEqual(skeletonIds(renderer.mount()), ["deepseek", "kimi", "opencode-go"], "only the uncached providers are still loading");
+  assert.deepEqual(skeletonIds(renderer.mount()), ["deepseek", "kimi", "opencode-go", "openai-codex"], "only the uncached providers are still loading");
   const button = findByClass(renderer.mount(), "ub-refresh");
   assert.equal(button.props.disabled, true, "the busy state lives on the header control");
   assert.equal(button.props["aria-busy"], "true");
@@ -2674,7 +2680,7 @@ test("provider slots keep PROVIDER_IDS first and append unknown restored rows", 
   view.providers.zeta = row("zeta");
   view.providers.glm = row("glm");
   const slots = Array.from(unit.panelSlots(view), (slot) => `${slot.kind}:${slot.id}`);
-  assert.deepEqual(slots, ["skeleton:deepseek", "provider:glm", "skeleton:kimi", "skeleton:opencode-go", "provider:zeta"]);
+  assert.deepEqual(slots, ["skeleton:deepseek", "provider:glm", "skeleton:kimi", "skeleton:opencode-go", "skeleton:openai-codex", "provider:zeta"]);
   assert.deepEqual(Array.from(unit.orderedProviders(view), (providerRow) => providerRow.id), ["glm", "zeta"]);
   // The merged cache envelope keeps that order and the protocol version.
   const envelope = plain(unit.mergedEnvelope(view));
@@ -2889,6 +2895,48 @@ test("the printed percentage matches the fraction beside it (D-3)", async () => 
   assert.deepEqual(fills, ["32.8%", "58.3%", "36.0%", "43.0%"], "the bar width must follow the same figure");
 });
 
+test("an OpenAI Codex card shows its plan and both percent-only subscription windows", async () => {
+  const now = Date.parse("2026-11-20T03:00:00.000Z");
+  const renderer = createRenderer({
+    now,
+    body: {
+      protocolVersion: 1,
+      ok: true,
+      ttlMs: 60_000,
+      providers: [{
+        id: "openai-codex",
+        label: "OpenAI Codex",
+        status: "ok",
+        plan: "ChatGPT Plus",
+        windows: [
+          {
+            id: "openai-codex.5h", labelKey: "openai-codex.5h", unit: "5h", number: null,
+            limit: null, used: null, remaining: null, percent: 13, derivedPercent: null,
+            resetAt: now + 3_600_000, note: null,
+          },
+          {
+            id: "openai-codex.weekly", labelKey: "openai-codex.weekly", unit: "weekly", number: null,
+            limit: null, used: null, remaining: null, percent: 84, derivedPercent: null,
+            resetAt: now + 86_400_000, note: null,
+          },
+        ],
+        balances: [],
+      }],
+    },
+  });
+  const tree = await renderer.render();
+  const card = findCard(tree, "openai-codex");
+  assert.ok(card, "OpenAI Codex must own a card");
+  const text = treeText(card);
+  assert.match(text, /OpenAI Codex/);
+  assert.match(text, /ChatGPT Plus/);
+  assert.match(text, /5 小时窗口/);
+  assert.match(text, /每周窗口/);
+  assert.match(text, /13\.0%/);
+  assert.match(text, /84\.0%/);
+  assert.equal(text.includes("— / —"), false, "percent-only windows must not print a fabricated fraction");
+});
+
 // ------------------------------------------------------------ message keys ---
 
 test("every messageKey the host can emit has copy in both languages", () => {
@@ -2904,6 +2952,8 @@ test("every messageKey the host can emit has copy in both languages", () => {
     "badResponse",
     "adapterFailed",
     "noHost",
+    "codexReauth",
+    "codexAuthFile",
   ];
   // Mirrors the `status.<status>` fallback and every ProviderStatus.
   const statuses = [
@@ -3272,7 +3322,7 @@ test("the wide main panel renders the standalone page's centred card grid", asyn
   assert.deepEqual([...blocks.map((block) => block.type)], ["header", "p", "div", "footer"]);
   assert.equal(blocks[0].props.className, "ub-head");
   assert.equal(blocks[1].props.className, "ub-subtitle");
-  assert.equal(blocks[1].props.children, "DeepSeek \u00b7 GLM Coding Plan \u00b7 Kimi Code \u00b7 OpenCode Go");
+  assert.equal(blocks[1].props.children, "DeepSeek \u00b7 GLM Coding Plan \u00b7 Kimi Code \u00b7 OpenCode Go \u00b7 OpenAI Codex");
   assert.equal(blocks[2].props.className, "ub-body");
   assert.equal(blocks[3].props.className, "ub-foot");
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Live end-to-end verification for the usage board's four provider adapters.
+ * Live end-to-end verification for the usage board's provider adapters.
  *
  * Run it directly — it is NOT part of the offline test suite:
  * ```sh
@@ -28,6 +28,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PROVIDERS } from '../src/host/providers/index.js';
+import { readCodexCredential, resolveDshHome } from '../src/host/codex-auth.js';
 
 /** Default credential store written by DSH. */
 const DEFAULT_CREDENTIALS_FILE = path.join(os.homedir(), '.dsh', '.credentials.yaml');
@@ -195,10 +196,20 @@ function findLeaks(value, secrets, at = '$') {
 }
 
 /**
- * Run the four adapters against the live APIs.
+ * Run the provider adapters against the live APIs.
+ *
+ * The OpenAI Codex probe is opt-in: by default this script never opens Codex
+ * Connect's OAuth document, because that token belongs to another plugin and
+ * the offline suite already covers the adapter with mocks. Pass `--codex` or
+ * set `USAGE_BOARD_LIVE_CODEX=1` to include it; the token is read only to scan
+ * the printed payload for leaks and is never printed.
  */
 async function main() {
   const jsonOnly = process.argv.includes('--json');
+  const codexLive = process.argv.includes('--codex') || process.env.USAGE_BOARD_LIVE_CODEX === '1';
+  const codexHome = resolveDshHome();
+  const codexAuth = codexLive ? await readCodexCredential({ home: codexHome }) : { ok: false, reason: 'disabled' };
+  const adapters = PROVIDERS.filter((adapter) => adapter.id !== 'openai-codex' || codexLive);
   const credentialsFile = process.env.DSH_CREDENTIALS_FILE ?? DEFAULT_CREDENTIALS_FILE;
   const text = fs.readFileSync(credentialsFile, 'utf8');
 
@@ -227,15 +238,24 @@ async function main() {
     console.log(`transport   : ${transportSource}`);
     console.log(`node        : ${process.version}`);
     for (const [name, value] of Object.entries(secrets)) console.log(`credential  : ${pad(name, 26)} ${mask(value)}`);
+    console.log(
+      `codex live  : ${
+        codexLive
+          ? codexAuth.ok
+            ? 'enabled (token read for the leak scan only; never printed)'
+            : `enabled but ${codexAuth.reason}`
+          : 'disabled (pass --codex or set USAGE_BOARD_LIVE_CODEX=1)'
+      }`,
+    );
     console.log('');
   }
 
   const signal = AbortSignal.timeout(30_000);
   const startedAt = Date.now();
   const snapshots = await Promise.all(
-    PROVIDERS.map(async (adapter) => {
+    adapters.map(async (adapter) => {
       try {
-        return await adapter.read({ getSecret, fetchJson, signal, now: Date.now });
+        return await adapter.read({ getSecret, codexHome, fetchJson, signal, now: Date.now });
       } catch (error) {
         // Adapters are total; a rejection here is a hard contract violation.
         return {
@@ -290,8 +310,12 @@ async function main() {
   const payload = JSON.stringify({ generatedAt: now, elapsedMs: elapsed, providers: snapshots }, null, 2);
   console.log(payload);
 
-  // Belt and braces: nothing printed may contain a raw credential.
+  // Belt and braces: nothing printed may contain a raw credential. The Codex
+  // token joins the scan only when its opt-in live probe ran.
   const secretValues = Object.values(secrets).filter((value) => typeof value === 'string' && value !== '');
+  if (codexLive && codexAuth.ok) {
+    secretValues.push(codexAuth.credential.access, codexAuth.credential.accountId);
+  }
   const leaks = findLeaks(payload, secretValues);
   if (leaks.length > 0) {
     console.error(`\nSECRET LEAK DETECTED in the snapshot at: ${leaks.join(', ')}`);

@@ -46,7 +46,7 @@ async function liveRoutes() {
   const health = await request(`${BASE}/api/health`);
   const healthBody = tryJson(health.text);
   check('B1.1', 'GET /api/health -> 200 {ok:true}', health.status === 200 && healthBody?.ok === true, `HTTP ${health.status} ${health.text.slice(0, 140)}`);
-  check('B1.2', 'health reports protocolVersion 1 and a ttl', healthBody?.protocolVersion === PROTOCOL_VERSION && typeof healthBody?.ttlMs === 'number', `protocolVersion=${healthBody?.protocolVersion} ttlMs=${healthBody?.ttlMs}`);
+  check('B1.2', 'health reports protocolVersion 2 and a ttl', healthBody?.protocolVersion === PROTOCOL_VERSION && typeof healthBody?.ttlMs === 'number', `protocolVersion=${healthBody?.protocolVersion} ttlMs=${healthBody?.ttlMs}`);
   check('B1.3', 'health exposes a configured-style summary, not credential values', typeof healthBody?.credentials === 'object' && Array.isArray(healthBody.credentials.providers), JSON.stringify(healthBody?.credentials).slice(0, 200));
   check('B1.4', 'health reads counter is a number', typeof healthBody?.reads === 'number', `reads=${healthBody?.reads}`);
   check('B1.5', 'health.providers lists every provider in display order with additive cache state', JSON.stringify(healthBody?.providers?.map((entry) => entry.id)) === JSON.stringify(PROVIDER_IDS) && (healthBody?.providers ?? []).every((entry) => ['id', 'status', 'fetchedAt', 'expiresAt', 'refreshing'].every((key) => key in entry)), JSON.stringify(healthBody?.providers));

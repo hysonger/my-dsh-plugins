@@ -34,6 +34,7 @@
 import { createSecretReader } from '../src/host/credentials.js';
 import { registerRoutes } from '../src/host/routes.js';
 import { PROVIDERS } from '../src/host/providers/index.js';
+import { resolveDshHome } from '../src/host/codex-auth.js';
 import {
   DEFAULT_TTL_MS,
   clampTtl,
@@ -42,7 +43,7 @@ import { SnapshotService } from '../src/host/snapshot.js';
 import { TOOL_NAME, createUsageQueryTool } from '../src/host/tool.js';
 
 /** Plugin version reported by `/usage-board/api/health`. */
-export const PLUGIN_VERSION = '0.7.0';
+export const PLUGIN_VERSION = '0.8.0';
 
 /**
  * Normalize the plugin's configuration.
@@ -145,6 +146,10 @@ export function apply(ctx, config) {
     getSecret,
     ttlMs: resolved.ttlMs,
     log: debug,
+    // OpenAI Codex is file-backed: its adapter needs the DSH home to read the
+    // OAuth document Codex Connect owns. Passing it through the service's
+    // extras keeps the adapter contexts uniform and testable.
+    extras: { codexHome: resolveDshHome() },
   });
 
   // The model-facing tool is a separate, optional surface: mounted only when

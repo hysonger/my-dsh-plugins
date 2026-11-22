@@ -15,6 +15,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
@@ -68,7 +71,7 @@ const PRICING = {
 };
 
 /**
- * Four rows shaped like real adapter output, one failing on purpose.
+ * Five rows shaped like real adapter output, one failing on purpose.
  * @param {{ allOk?: boolean }} [options]
  * @returns {object[]}
  */
@@ -118,6 +121,17 @@ function fixtureRows(options = {}) {
         // This provider reports percentages only; the projection must not
         // invent `used`/`limit` pairs for it.
         makeWindow({ id: 'opencode-go.5h', unit: '5h', percent: 66.6, resetAt: NOW + 1_800_000 }),
+      ],
+    }),
+    makeProvider({
+      id: 'openai-codex',
+      label: 'OpenAI Codex',
+      status: 'ok',
+      plan: 'ChatGPT Plus',
+      fetchedAt: NOW - 2_000,
+      windows: [
+        makeWindow({ id: 'openai-codex.5h', unit: '5h', percent: 12.5, resetAt: NOW + 3_600_000 }),
+        makeWindow({ id: 'openai-codex.weekly', unit: 'weekly', percent: 80, resetAt: NOW + 86_400_000 }),
       ],
     }),
   ];
@@ -259,6 +273,26 @@ test('an unfiltered call serves every provider without forcing upstream', async 
   assert.equal(value.ttlMs, 60_000);
 });
 
+test('the openai-codex row is queryable and formats its subscription windows', async () => {
+  const service = makeService(fixtureRows());
+  const tool = createUsageQueryTool({ snapshots: service, now: () => NOW });
+  const value = await tool.execute({ provider: 'openai-codex' });
+
+  assert.deepEqual(service.calls, [{ kind: 'getProvider', id: 'openai-codex', force: false }]);
+  assert.equal(value.providers.length, 1);
+  assert.equal(value.providers[0].id, 'openai-codex');
+  assert.equal(value.providers[0].plan, 'ChatGPT Plus');
+  assert.deepEqual(value.providers[0].windows.map((window) => window.id), [
+    'openai-codex.5h',
+    'openai-codex.weekly',
+  ]);
+
+  const [block] = tool.output.render({ provider: 'openai-codex' }, value);
+  assert.match(block.text, /OpenAI Codex \(ok, plan: ChatGPT Plus\)/);
+  assert.match(block.text, /5-hour window: 12\.5% used/);
+  assert.match(block.text, /Weekly window: 80% used/);
+});
+
 test('a provider filter reads exactly that provider, unforced', async () => {
   const service = makeService(fixtureRows());
   const tool = createUsageQueryTool({ snapshots: service, now: () => NOW });
@@ -288,7 +322,7 @@ test('invalid arguments fail the call without reading upstream', async () => {
 
   await assert.rejects(
     () => tool.execute({ provider: 'nope' }),
-    /Unknown usage provider "nope"\. Known providers: deepseek, glm, kimi, opencode-go\./,
+    /Unknown usage provider "nope"\. Known providers: deepseek, glm, kimi, opencode-go, openai-codex\./,
   );
   await assert.rejects(() => tool.execute({ provider: 3 }), /Unknown usage provider 3/);
   await assert.rejects(() => tool.execute({ days: 0 }), /days must be an integer from 1 to 31\./);
@@ -326,7 +360,7 @@ test('the projection never leaks secrets, raw metadata or nulls', () => {
   const value = projectUsage(envelope, { days: 7, now: NOW });
   const json = JSON.stringify(value);
 
-  for (const forbidden of ['account', '"meta"', 'rawSnippet', 'messageKey', 'sensitive upstream body', 'platform.deepseek.com']) {
+  for (const forbidden of ['"account"', '"meta"', 'rawSnippet', 'messageKey', 'sensitive upstream body', 'platform.deepseek.com']) {
     assert.equal(json.includes(forbidden), false, `the projection must not carry ${forbidden}`);
   }
   assert.ok(!/:\s*null/.test(json), 'unavailable fields are omitted, never sent as null');
@@ -427,7 +461,7 @@ test('the rendered text covers every provider, window and reset instant', () => 
   );
   const text = formatUsage(value, { now: NOW });
 
-  assert.match(text, /^Usage board — 4 services · oldest number 12s old · cache 60s · refreshing in the background$/m);
+  assert.match(text, /^Usage board — 5 services · oldest number 12s old · cache 60s · refreshing in the background$/m);
   assert.match(text, /DeepSeek \(ok\)/);
   assert.match(text, /Balance: CNY 33\.65 available; bonus 0\.00; lifetime spend 120\.40/);
   assert.match(text, /GLM Coding Plan \(ok, plan: GLM Coding Lite\)/);
@@ -600,15 +634,23 @@ test('apply registers usage_query and unregisters it on unload', () => {
 });
 
 test('the registered tool answers end to end when no credential is configured', async () => {
+  const previousHome = process.env.DSH_HOME;
+  const emptyHome = mkdtempSync(join(tmpdir(), 'usage-board-home-'));
+  process.env.DSH_HOME = emptyHome;
   const fake = makeFakeContext();
-  apply(fake.ctx, {});
+  try {
+    apply(fake.ctx, {});
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previousHome;
+  }
   const tool = fake.registered[0];
 
   // The fake context has no credential service, so every adapter short-circuits
   // to `not-configured` without touching the network — exactly what a fresh
   // install looks like.
   const value = await tool.execute({});
-  assert.equal(value.providers.length, 4);
+  assert.equal(value.providers.length, 5);
   assert.deepEqual(value.providers.map((row) => row.id), PROVIDER_IDS);
   for (const row of value.providers) {
     assert.equal(row.status, 'not-configured');

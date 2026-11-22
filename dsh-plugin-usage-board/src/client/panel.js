@@ -50,6 +50,7 @@ const PROVIDER_LABELS = {
   glm: "GLM Coding Plan",
   kimi: "Kimi Code",
   "opencode-go": "OpenCode Go",
+  "openai-codex": "OpenAI Codex",
 };
 
 /** Auto-refresh bounds: the host's ttl is honoured inside 60s … 5min. */
@@ -197,6 +198,8 @@ const zh = {
   "message.badResponse": "\u670d\u52a1\u65b9\u8fd4\u56de\u4e86\u65e0\u6cd5\u89e3\u6790\u7684\u5185\u5bb9\u3002",
   "message.adapterFailed": "\u8bfb\u53d6\u8fc7\u7a0b\u4e2d\u51fa\u73b0\u610f\u5916\u9519\u8bef\u3002",
   "message.noHost": "\u6ca1\u6709\u53ef\u7528\u7684\u4e0a\u6e38\u5730\u5740\u3002",
+  "message.codexReauth": "OpenAI Codex 的登录已过期或被拒绝；请在 Codex Connect 中续期（打开其账户页或使用一次 Codex 模型）后重试。",
+  "message.codexAuthFile": "Codex Connect 的授权文件不可读、权限过宽或格式不受支持。",
   "unit.glm.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
   "unit.glm.weekly": "\u6bcf\u5468\u7a97\u53e3",
   "unit.hourly": "\u6bcf\u5c0f\u65f6\u7a97\u53e3",
@@ -211,6 +214,12 @@ const zh = {
   "opencode-go.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
   "opencode-go.weekly": "\u6bcf\u5468\u7a97\u53e3",
   "opencode-go.monthly": "\u6bcf\u6708\u7a97\u53e3",
+  "openai-codex.5h": "5 小时窗口",
+  "openai-codex.weekly": "每周窗口",
+  "openai-codex.hourly": "每小时窗口",
+  "openai-codex.daily": "每日窗口",
+  "openai-codex.monthly": "每月窗口",
+  "openai-codex.window": "用量窗口",
   "deepseek.balance": "\u4f59\u989d",
   // Spend history, never allowance: the week/month labels are window totals of
   // money already spent, not a quota and not something that "remains".
@@ -304,6 +313,8 @@ const en = {
   "message.badResponse": "The provider returned content that could not be parsed.",
   "message.adapterFailed": "An unexpected error occurred while reading.",
   "message.noHost": "No upstream address is available.",
+  "message.codexReauth": "The OpenAI Codex session expired or was rejected. Renew it in Codex Connect (open its account page or use a Codex model) and try again.",
+  "message.codexAuthFile": "The Codex Connect credential file is unreadable, readable by other users, or in an unsupported format.",
   "unit.glm.5h": "5-hour window",
   "unit.glm.weekly": "Weekly window",
   "unit.hourly": "Hourly window",
@@ -318,6 +329,12 @@ const en = {
   "opencode-go.5h": "5-hour window",
   "opencode-go.weekly": "Weekly window",
   "opencode-go.monthly": "Monthly window",
+  "openai-codex.5h": "5-hour window",
+  "openai-codex.weekly": "Weekly window",
+  "openai-codex.hourly": "Hourly window",
+  "openai-codex.daily": "Daily window",
+  "openai-codex.monthly": "Monthly window",
+  "openai-codex.window": "Usage window",
   "deepseek.balance": "Balance",
   "daily.week": "Last 7 days",
   "daily.month": "Last 30 days",
@@ -521,7 +538,7 @@ function pad2(value) {
 function isFiveHourWindow(window) {
   if (window === null || typeof window !== "object") return false;
   const id = strOrNull(window.id);
-  if (id === "glm.5h" || id === "kimi.5h" || id === "opencode-go.5h") return true;
+  if (id === "glm.5h" || id === "kimi.5h" || id === "opencode-go.5h" || id === "openai-codex.5h") return true;
   const unit = strOrNull(window.unit === null || window.unit === undefined ? null : String(window.unit));
   if (unit === null) return false;
   return unit === "3" || unit.toLowerCase() === "5h";

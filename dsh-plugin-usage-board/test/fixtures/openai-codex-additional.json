@@ -1,0 +1,77 @@
+{
+  "_fixture": {
+    "source": "synthetic",
+    "url": "https://chatgpt.com/backend-api/wham/usage",
+    "status": 200,
+    "note": "SYNTHETIC: the live account reports no additional rate limits, credits or individual spend limit. This shape exercises the best-effort additional-bucket path, fractional percentages, an unknown duration, and malformed entries that must be skipped without hiding the shared Codex windows."
+  },
+  "plan_type": "pro",
+  "rate_limit": {
+    "primary_window": {
+      "used_percent": 42.5,
+      "limit_window_seconds": 18000,
+      "reset_at": 1795200000
+    },
+    "secondary_window": {
+      "used_percent": 70,
+      "limit_window_seconds": 604800,
+      "reset_at": 1795400000
+    }
+  },
+  "additional_rate_limits": [
+    {
+      "metered_feature": "spark",
+      "limit_name": "Spark",
+      "rate_limit": {
+        "primary_window": {
+          "used_percent": 50,
+          "limit_window_seconds": 18000,
+          "reset_at": 1795200000
+        },
+        "secondary_window": {
+          "used_percent": 25,
+          "limit_window_seconds": 604800,
+          "reset_at": 1795400000
+        }
+      }
+    },
+    {
+      "metered_feature": "unknown-bucket",
+      "limit_name": "",
+      "rate_limit": {
+        "primary_window": {
+          "used_percent": 100,
+          "limit_window_seconds": 3600,
+          "reset_at": 1795200000
+        }
+      }
+    },
+    {
+      "limit_name": "missing feature",
+      "rate_limit": {}
+    },
+    {
+      "metered_feature": "bad-window",
+      "rate_limit": {
+        "primary_window": {
+          "used_percent": 101,
+          "limit_window_seconds": 18000
+        }
+      }
+    }
+  ],
+  "credits": {
+    "has_credits": true,
+    "unlimited": false,
+    "balance": "12.5"
+  },
+  "spend_control": {
+    "reached": false,
+    "individual_limit": {
+      "limit": "20",
+      "used": "5",
+      "remaining": "15",
+      "remaining_percent": 75
+    }
+  }
+}

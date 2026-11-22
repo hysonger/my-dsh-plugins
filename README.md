@@ -8,7 +8,7 @@ A collection of self-authored plugins for [DeepSeek Harness (DSH)](https://githu
 
 | Directory | Version | Features |
 |---|---|---|
-| [dsh-plugin-usage-board](dsh-plugin-usage-board/README.md) | 0.7.0 | Usage dashboard for DeepSeek, GLM Coding Plan, Kimi Code, and OpenCode Go; a quota strip below the composer; and the `usage_query` tool |
+| [dsh-plugin-usage-board](dsh-plugin-usage-board/README.md) | 0.8.0 | Usage dashboard for DeepSeek, GLM Coding Plan, Kimi Code, OpenCode Go and OpenAI Codex (ChatGPT subscription); a quota strip below the composer; and the `usage_query` tool |
 | [dsh-plugin-kimi-web-search](dsh-plugin-kimi-web-search/README.md) | 0.2.1 | Independent `kimi_web_search` and `kimi_web_fetch` tools with result cards |
 | [dsh-plugin-open-here](dsh-plugin-open-here/README.md) | 0.1.0 | Open local workspaces in DSH from the terminal or Finder |
 | [dsh-plugin-mermaid](dsh-plugin-mermaid/README.md) | 0.2.0 | Mermaid diagram rendering with zoom, pan, and a large preview |

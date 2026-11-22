@@ -1,6 +1,6 @@
 # 用量看板 · dsh-plugin-usage-board
 
-一个 **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）插件**：在 DSH Web 界面的侧边栏里，用一块面板同时显示四家服务的**用量、额度和余额**；没有配置凭据的服务不会显示卡片。会话模型选择器左侧另有一条**当前提供商用量信息条**，用紧凑圆环和悬浮窗显示模型当前路由对应的额度（或 DeepSeek 余额）。同一份数据还通过 `usage_query` 工具暴露给模型，AI 在会话里可以直接回答「还剩多少额度」这类问题。
+一个 **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）插件**：在 DSH Web 界面的侧边栏里，用一块面板同时显示五家服务的**用量、额度和余额**；没有配置凭据的服务不会显示卡片。会话模型选择器左侧另有一条**当前提供商用量信息条**，用紧凑圆环和悬浮窗显示模型当前路由对应的额度（或 DeepSeek 余额）。同一份数据还通过 `usage_query` 工具暴露给模型，AI 在会话里可以直接回答「还剩多少额度」这类问题。
 
 | 服务 | 显示内容 | 数据来源 |
 |---|---|---|
@@ -8,12 +8,13 @@
 | **GLM Coding Plan** | 套餐名、5 小时窗口、每周窗口（已用 / 总量 / 剩余 / 重置倒计时；**5 小时窗口另给具体到分钟的重置时刻**） | `open.bigmodel.cn` 官方额度接口 |
 | **Kimi Code** | 5 小时窗口、每周窗口（已用百分比 / 剩余 / 重置倒计时；**5 小时窗口另给具体到分钟的重置时刻**） | `api.kimi.com` Kimi Code 订阅接口 |
 | **OpenCode Go** | 5 小时滚动 / 每周 / 每月三个窗口的**已用百分比 + 重置时刻**（**5 小时窗口另给具体到分钟的重置时刻**；接口只给百分比，不编造美元额度） | `opencode.ai/zen/go/v1/usage` 订阅用量接口 |
+| **OpenAI Codex** | ChatGPT 订阅的 5 小时 / 每周额度条（**已用百分比 + 重置倒计时**；**5 小时窗口另给具体到分钟的重置时刻**；接口只给百分比，不编造美元额度）与套餐名（如 `ChatGPT Plus`） | `chatgpt.com/backend-api/wham/usage`（Codex 官方客户端使用的 ChatGPT 用量接口；只读复用 Codex Connect 的 OAuth 登录） |
 
-四家的数据全部来自**官方接口**，插件不做页面抓取，也不需要你手动填任何密钥——它直接读取 DSH 已经保存好的凭据。
+五家的数据全部来自**官方接口**，插件不做页面抓取，也不需要你手动填任何密钥——它直接读取 DSH 已经保存好的凭据；OpenAI Codex 读取的是 Codex Connect 写入的 OAuth 授权文件（只读，不刷新、不写回）。
 
 ![用量看板面板](docs/images/panel.png)
 
-上图是真实运行截图（早于 OpenCode Go 接入）：DeepSeek 卡片显示余额与消耗趋势，GLM 卡片显示 5 小时/每周两条额度条与重置倒计时（5 小时窗口还会给出具体到分钟的重置时刻），Kimi 卡片显示同样两条额度条。**未配置凭据的服务不会出现在看板上**——例如没有 `ZAI_CODING_CN_API_KEY` 时，GLM 卡片会整张隐藏。
+上图是真实运行截图（早于 OpenCode Go 与 OpenAI Codex 接入，新卡片显示在 OpenCode Go 之后）：DeepSeek 卡片显示余额与消耗趋势，GLM 卡片显示 5 小时/每周两条额度条与重置倒计时（5 小时窗口还会给出具体到分钟的重置时刻），Kimi 卡片显示同样两条额度条。**未配置凭据的服务不会出现在看板上**——例如没有 `ZAI_CODING_CN_API_KEY` 时，GLM 卡片会整张隐藏。
 
 DeepSeek 卡片顶部新增了一个**峰谷计费时段提示器**：当前是高峰还是空闲、对应什么价格档位，以及距下次涨价/降价的倒计时。提示语是个谐音梗——高峰时段是「现在是**梁文峰**时段！」，空闲时段把创始人的名字换成「**梁文谷**」：
 
@@ -113,13 +114,16 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 **OpenCode Go** — 三条进度条：5 小时滚动（rolling）、每周、每月，显示**已用百分比**与重置时间；5 小时窗口同样给出具体到分钟的重置时刻，周/月窗口显示倒计时。OpenCode 的 Go 用量接口只返回百分比，不返回美元金额或绝对额度，因此这张卡片**不显示「已用 / 总量」分数，也不把百分比换算成金额**——那种数字无法从接口得出，硬算出来只会和 OpenCode 控制台对不上。如果某个窗口上游没有上报，它不会被补成 0%，而是直接不显示；接口未公开文档，形状变化时卡片会明确报「响应异常」，不会猜数字。
 
+**OpenAI Codex** — 显示 ChatGPT 订阅的 5 小时与每周额度条：已用百分比、重置倒计时，5 小时窗口同样给出具体到分钟的重置时刻；卡片标题旁的套餐 chip 显示 `ChatGPT Plus` / `Pro` 等（来自接口的 `plan_type`）。接口只上报百分比和重置时刻，没有美元额度，所以不显示「已用 / 总量」分数。附加的计量桶（例如 `Spark`）如果上游上报，会作为额外窗口出现；`credits` 与 `spend_control.individual_limit` 目前不显示——协议没有币种中性的余额位置，且当前账户两者为空。
+
 ### 模型选择器左侧的当前提供商用量条
 
 会话输入框工具行中、模型选择器左侧有一个紧凑条目（不再位于下方的「性能与用量」区域）：它跟随当前会话实际选择的服务商/模型，显示一个 SVG 圆环和主额度窗口的已用百分比；还有更多额度窗口时以 `+N` 标记。鼠标悬停、键盘聚焦或点击会打开悬浮窗，其中的每个额度窗口都改用圆环呈现，并保留「已用 / 总量」、剩余量、重置时刻和手动刷新。
 
 - **窄栏紧凑显示。** 按会话工具行的实际宽度收起提供商名和窗口短标签，保留圆环、百分比（或余额）与更多窗口标记；完整名称仍在悬浮窗和无障碍标签中。
-- **只读取当前这一家。** 复用看板同一份单提供商接口与缓存（`GET/POST /usage-board/api/provider?id=…`），不会因为信息条把四家接口都打一遍；自动刷新沿用「页面可见 + 最近有操作」闸门，空闲或隐藏时不请求。
+- **只读取当前这一家。** 复用看板同一份单提供商接口与缓存（`GET/POST /usage-board/api/provider?id=…`），不会因为信息条把各家接口都打一遍；自动刷新沿用「页面可见 + 最近有操作」闸门，空闲或隐藏时不请求。
 - **路由显式映射，不按显示名猜。** `deepseek-account` / `deepseek-official` → DeepSeek，`kimi-coding` → Kimi Code，`zai` / `zai-coding-cn` → GLM Coding Plan，`opencode-go` → OpenCode Go。其他路由**整条隐藏**：不占位、不显示占位文案，也不读取任何服务商的数据。
+- **OpenAI Codex 不进入这条信息条。** Codex Connect 已经在同一位置为 GPT 模型显示自己的 5 小时/每周额度圆环；这里再画一个会重复。看板面板与 `usage_query` 仍然覆盖 OpenAI Codex。
 - **不编造额度。** DeepSeek 没有额度窗口，信息条显示余额而不是画一个假圆环；OpenCode Go 只上报百分比，仍然只显示百分比，不换算金额或分数。
 - **失败不空屏。** 刷新失败时保留上一次成功数字，并在条目上显示降级标记，悬浮窗给出原因；未配置、未授权、限流等状态与看板使用同一套文案。
 - **与原有卡片并存。** 侧边栏看板与独立页面的横向进度条保持原样；圆环只用于这条新信息条及其悬浮窗。未组合模型选择能力的 profile 只会缺少这条信息条，不影响看板本身。
@@ -130,7 +134,7 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 | 参数 | 含义 |
 |---|---|
-| `provider` | 只看某一家：`deepseek` / `glm` / `kimi` / `opencode-go`；不传则四家都返回 |
+| `provider` | 只看某一家：`deepseek` / `glm` / `kimi` / `opencode-go` / `openai-codex`；不传则五家都返回 |
 | `refresh` | `true` 时绕过缓存重新读取上游（更慢，反复使用可能触发上游限流）；默认 `false`，直接用最多旧 `ttlMs` 的数字 |
 | `days` | 附带 DeepSeek 近 N 天（1–31）的每日消耗与区间合计；不传则不返回消费历史 |
 
@@ -156,15 +160,25 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 | Kimi Code | `KIMI_CODING_API_KEY` | 同上 |
 | OpenCode Go | `OPENCODE_GO_API_KEY` | 同上（配置 OpenCode Go 模型提供商时使用的同一个引用） |
 | DeepSeek | `deepseek-account-platform/default` 账号授权记录 | 在 DSH 里登录 DeepSeek 账号后自动写入 |
+| OpenAI Codex | `~/.dsh/.openai-codex-auth.json`（Codex Connect 管理的 OAuth v2 文档，只读） | 在 Codex Connect 里登录 ChatGPT 账号后自动写入 |
 
-只要你在 DSH 里已经能用这四家的模型，这个面板就能直接出数，**无需任何额外配置**。没有配置的服务不会显示卡片。
+只要你在 DSH 里已经能用这几家的模型，这个面板就能直接出数，**无需任何额外配置**；OpenAI Codex 额外要求 Codex Connect 已登录。没有配置的服务不会显示卡片。
+
+### OpenAI Codex 的读取方式与续期
+
+- **只读。** 插件读取 `$DSH_HOME/.openai-codex-auth.json` 中 `activeAccountId` 对应的凭据，绝不使用 refresh token，也绝不写入该文件。
+- **轮换跟随。** Codex Connect 在 access token 剩余不足 5 分钟时自动刷新并原子写回；插件每次刷新都重新读文件，遇到 401/403 时重读一次，若 access 变了就重试一次，所以正常轮换对看板是透明的。
+- **10 天闲置。** access token 有效期约 10 天；如果连续 10 天没有任何 Codex Connect 活动（不使用 Codex 模型、不打开其账户页），没有组件会触发续期，卡片会显示「登录已过期，请在 Codex Connect 中续期」。用一次 Codex 模型或打开 Codex Connect 的账户页后恢复。
+- **失败降级。** 授权文件缺失时卡片隐藏（`not-configured`）；文件不可读、权限过宽或格式不支持时显示 `codexAuthFile` 提示；401/403 显示 `codexReauth` 提示。这些都不会影响其余四家。
+- **不依赖第三方代码。** 插件不 import `dsh-codex-connect`，只读取它写在 DSH home 的文件格式；Codex Connect 升级改格式时本插件会 fail closed（明确报格式不支持），不会静默读错。
 
 ### 安全边界
 
 - 接口默认**只允许本机回环地址**访问（`allowRemote: false`）。局域网内其他机器读不到你的用量与余额。
 - 任何响应、日志、错误信息里都**不会**出现完整密钥。健康检查接口只报告「是否已配置」。
-- 密钥**不会**经过浏览器：网页只请求本机插件的 HTTP 接口，由插件在主机侧去调用四家的官方 API。
+- 密钥**不会**经过浏览器：网页只请求本机插件的 HTTP 接口，由插件在主机侧去调用各家的官方 API。
 - 工具（`usage_query`）只把上面这些展示数字交给**当前会话使用的模型**，不带密钥、账号标识或上游原始响应；不想让模型看到用量时用 `enableTool: false` 关掉它。
+- OpenAI Codex 的 OAuth 文档只读：插件不刷新、不写回、不记录 token；响应与工具结果只含套餐名、百分比和重置时刻。
 - 独立页面带 `Content-Security-Policy` 响应头，禁止加载任何外部资源。
 
 ---
@@ -213,6 +227,9 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 | OpenCode Go 显示「未授权」 | `OPENCODE_GO_API_KEY` 无效或已过期。 |
 | OpenCode Go 提示没有 Coding Plan 套餐 | 密钥有效，但背后没有 Go 订阅（HTTP 403），或这个密钥没有 usage 读取权限；到 OpenCode Console 确认订阅与密钥权限。 |
 | OpenCode Go 卡片只有百分比没有分数 | 上游用量接口只返回百分比，不返回金额或绝对额度；插件不会编造 used/limit。 |
+| OpenAI Codex 卡片完全不见了 | Codex Connect 没有登录，或授权文件不存在（`not-configured`）。在 Codex Connect 里登录后下一次刷新就会出现；不需要另填密钥。 |
+| OpenAI Codex 显示「登录已过期」 | access token 约 10 天过期，且这段时间没有任何 Codex Connect 活动触发自动续期。打开 Codex Connect 的账户页或用一次 Codex 模型，再点看板刷新即可。 |
+| OpenAI Codex 显示授权文件不可读/权限过宽/格式不支持 | 检查 `~/.dsh/.openai-codex-auth.json` 是否为 Codex Connect 写入的 v2 文件、权限是否为 600；升级 Codex Connect 后格式变化时本插件会明确报错而不是猜。 |
 | DeepSeek 显示「未授权」 | DSH 里的 DeepSeek 登录已失效，重新登录即可。 |
 | 独立页面打不开 | 检查 DSH 是否在运行，以及实际端口（`allowRemote: false` 时只接受本机访问）。 |
 | 数字长时间不变 | 缓存未过期属正常；点「刷新」可强制更新。若 `verbose: true`，DSH 日志里能看到每次刷新结果。 |
@@ -228,6 +245,7 @@ curl -s http://127.0.0.1:19387/usage-board/api/health          # 插件状态 + 
 curl -s http://127.0.0.1:19387/usage-board/api/health | jq .tool  # usage_query 工具是否已注册
 curl -s 'http://127.0.0.1:19387/usage-board/api/provider?id=glm'  # 单家读取（GET 可带缓存，POST 强制刷新）
 curl -s 'http://127.0.0.1:19387/usage-board/api/provider?id=opencode-go'  # OpenCode Go 的三个百分比窗口
+curl -s 'http://127.0.0.1:19387/usage-board/api/provider?id=openai-codex'  # OpenAI Codex 的 5h/每周窗口
 curl -s http://127.0.0.1:19387/usage-board/api/snapshot         # 兼容的聚合读取
 ```
 
@@ -237,6 +255,7 @@ curl -s http://127.0.0.1:19387/usage-board/api/snapshot         # 兼容的聚�
 - **聚合接口仍然保留。** `GET /api/snapshot` / `POST /api/refresh` 的语义没变，供脚本或旧消费者使用；它们由同一份按服务商缓存组合而成，因此和逐家加载共用上游请求，不会把接口多打一遍。
 - **百分比与「已用 / 总量」永远一致。** 上游上报的百分比是取整过的（GLM 在 656/2000 时报 32%），界面显示的是按 656/2000 重新算出的 32.8%，所以百分比和旁边的分数不会互相打脸。
 - **OpenCode Go 只显示百分比，不换算金额。** `opencode.ai/zen/go/v1/usage` 只返回 rolling / weekly / monthly 的 `percent` 和 `resetsAt`，没有美元额度与模型归属；官方文档也没有描述这个路由。插件原样展示百分比与重置时刻，接口形状变化时明确报「响应异常」，绝不猜数字。
+- **OpenAI Codex 只显示上游声明的百分比。** `chatgpt.com/backend-api/wham/usage` 的 `used_percent` 是唯一可用的量，没有绝对额度；插件不显示「已用 / 总量」，也不把百分比换算成美元。响应里的 `email` / `user_id` / `account_id` 不进入看板或工具结果。
 - **`已用 + 剩余` 可能比总量少 1。** 例如 GLM 实测 656 + 1343 = 1999，而总量是 2000。这是上游数据本身如此，我们原样展示，不做任何加减。
 - **倒计时四舍五入到最近的单位。** 侧边栏面板和独立页面用同一套规则，同一个重置时间在两处显示一致。
 - **5 小时窗口的重置时刻精确到分钟，且与倒计时并存。** 倒计时回答「还有多久」，具体时刻回答「几点几分」——对卡点安排调用的人来说，后者才是能直接照着做决定的那个数。时刻取浏览器的本地时区（上游给的是绝对时刻）；跨天时自动补「明日」或日期，每周窗口则保持紧凑倒计时，不为几天后的时间点增加噪声。
@@ -253,7 +272,8 @@ npm install                        # chinese-days（节假日日历）等依赖
 npm run build                      # 由 src/client/* 重新生成 lib/client.js
 npm test                           # 全部单元测试与静态检查（离线）
 node --test test/client-bundle.test.js  # 浏览器半边：绑定、圆环、单家请求与悬浮交互
-node test/providers.live.mjs       # 用真实凭据打四家官方接口，打印实际数值
+node test/providers.live.mjs       # 用真实凭据打四家官方接口（OpenAI Codex 默认跳过）
+node test/providers.live.mjs --codex  # 额外验证 OpenAI Codex；只读真实 token 做泄漏扫描，不打印密钥
 ```
 
 峰谷计费相关的测试分两层：`test/pricing.test.js` 用桩日历覆盖时段边界、周末/节假日/调休与

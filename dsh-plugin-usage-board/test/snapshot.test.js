@@ -37,7 +37,7 @@ import {
 /* ------------------------------------------------------------------ protocol */
 
 test('protocol exposes one id per provider in display order', () => {
-  assert.deepEqual(PROVIDER_IDS, ['deepseek', 'glm', 'kimi', 'opencode-go']);
+  assert.deepEqual(PROVIDER_IDS, ['deepseek', 'glm', 'kimi', 'opencode-go', 'openai-codex']);
   assert.equal(PROTOCOL_VERSION, 1);
   assert.equal(SNAPSHOT_PATH, '/usage-board/api/snapshot');
   assert.equal(PROVIDER_PATH, '/usage-board/api/provider', 'the per-provider route is part of the wire contract');
@@ -375,6 +375,65 @@ test('fetchJson caps a body and reports the truncation instead of a bare parse f
   assert.equal(whole.ok, true);
   assert.equal(whole.truncated, false);
   assert.equal(whole.json.pad.length, 5_000);
+});
+
+test('fetchJson passes the caller redirect mode through', async () => {
+  const { fetchJson } = await import('../src/host/fetch-json.js');
+  /** @type {Array<string|undefined>} */
+  const seen = [];
+  const fakeFetch = async (_url, init) => {
+    seen.push(init.redirect);
+    return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  await fetchJson('https://example.invalid/', { fetchImpl: fakeFetch, redirect: 'error' });
+  await fetchJson('https://example.invalid/', { fetchImpl: fakeFetch });
+  assert.deepEqual(seen, ['error', 'follow'], 'OpenAI Codex opts out of redirects; every other call keeps the default');
+});
+
+test('SnapshotService extras reach the adapter without replacing the core seams', async () => {
+  let seen;
+  const adapter = {
+    id: 'glm',
+    label: 'GLM',
+    credentialRefs: [],
+    async read(context) {
+      seen = context;
+      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+    },
+  };
+  await withProviders([adapter], async () => {
+    const service = new SnapshotService({
+      getSecret: async () => 'secret',
+      extras: { codexHome: '/tmp/dsh-home', fetchJson: 'not-a-function', getSecret: 'not-a-function' },
+    });
+    await service.get();
+  });
+  assert.equal(seen.codexHome, '/tmp/dsh-home', 'provider-specific inputs travel through extras');
+  assert.equal(typeof seen.fetchJson, 'function', 'extras cannot replace the transport');
+  assert.equal(typeof seen.getSecret, 'function', 'extras cannot replace the credential reader');
+  assert.equal(await seen.getSecret('anything'), 'secret');
+});
+
+test('an adapter-provided messageKey survives classification', async () => {
+  const adapter = {
+    id: 'openai-codex',
+    label: 'OpenAI Codex',
+    credentialRefs: [],
+    async read() {
+      return makeProvider({
+        id: 'openai-codex',
+        label: 'OpenAI Codex',
+        status: 'unauthorized',
+        messageKey: 'codexReauth',
+        message: 'The OpenAI Codex session expired or was rejected.',
+      });
+    },
+  };
+  await withProviders([adapter], async () => {
+    const service = new SnapshotService({ getSecret: async () => undefined });
+    const row = (await service.get()).providers[0];
+    assert.equal(row.messageKey, 'codexReauth', 'a provider-specific diagnosis must not be relabelled as authRejected');
+  });
 });
 
 test('fetchJson never throws on a transport failure', async () => {

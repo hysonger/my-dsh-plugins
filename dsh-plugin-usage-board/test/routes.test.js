@@ -23,7 +23,7 @@ import { registerRoutes } from '../src/host/routes.js';
 import { makeProvider, makeSnapshot } from '../src/shared/protocol.js';
 
 /** Every provider id the stub service knows, in display order. */
-const IDS = ['deepseek', 'glm', 'kimi', 'opencode-go'];
+const IDS = ['deepseek', 'glm', 'kimi', 'opencode-go', 'openai-codex'];
 
 /** An aggregate envelope the stub service serves. */
 const AGGREGATE = makeSnapshot({
@@ -54,7 +54,7 @@ function makeSnapshots() {
   return {
     calls,
     ttlMs: 60_000,
-    readCount: 4,
+    readCount: 5,
     backgroundReadCount: 1,
     providerIds: IDS.slice(),
     isFresh: () => true,
@@ -322,11 +322,11 @@ test('health reports per-provider cache state additively', async () => {
     assert.equal(body.ok, true);
     assert.equal(body.version, '0.3.0-test');
     assert.equal(body.ttlMs, 60_000);
-    assert.equal(body.reads, 4);
+    assert.equal(body.reads, 5);
     assert.equal(body.backgroundReads, 1);
     assert.equal(body.fresh, true);
     assert.deepEqual(body.providers.map((entry) => entry.id), IDS);
-    assert.deepEqual(body.providers.map((entry) => entry.status), ['fresh', 'stale', 'fresh', 'fresh']);
+    assert.deepEqual(body.providers.map((entry) => entry.status), ['fresh', 'stale', 'fresh', 'fresh', 'fresh']);
     assert.deepEqual(body.credentials.providers.map((entry) => entry.id), IDS);
     assert.deepEqual(body.tool, { name: 'usage_query', enabled: true, registered: true });
     assert.deepEqual(server.snapshots.calls, [], 'health never reads upstream');

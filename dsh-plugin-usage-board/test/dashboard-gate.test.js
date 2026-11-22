@@ -45,7 +45,7 @@ const SCRIPT = (() => {
   return blocks[blocks.length - 1];
 })();
 
-const PROVIDER_IDS = ["deepseek", "glm", "kimi", "opencode-go"];
+const PROVIDER_IDS = ["deepseek", "glm", "kimi", "opencode-go", "openai-codex"];
 const PROVIDER_COUNT = PROVIDER_IDS.length;
 const PROVIDER_PATH = "/usage-board/api/provider";
 const PROVIDER_QUERY_PARAM = "id";
@@ -253,6 +253,34 @@ function fixtureRow(id, nowMs) {
       },
       fetchedAt: nowMs,
       latencyMs: 180,
+    };
+  }
+  if (id === "openai-codex") {
+    return {
+      id,
+      label: "OpenAI Codex",
+      status: "ok",
+      message: null,
+      messageKey: null,
+      code: null,
+      plan: "ChatGPT Plus",
+      windows: [
+        {
+          id: "openai-codex.5h", labelKey: "openai-codex.5h", unit: "5h", number: null,
+          limit: null, used: null, remaining: null, percent: 6, derivedPercent: null,
+          resetAt: nowMs + 3_600_000, note: null,
+        },
+        {
+          id: "openai-codex.weekly", labelKey: "openai-codex.weekly", unit: "weekly", number: null,
+          limit: null, used: null, remaining: null, percent: 52, derivedPercent: null,
+          resetAt: nowMs + 86_400_000, note: null,
+        },
+      ],
+      balances: [],
+      account: null,
+      meta: { host: "chatgpt.com", source: "wham-usage-api" },
+      fetchedAt: nowMs,
+      latencyMs: 200,
     };
   }
   return {
@@ -597,7 +625,7 @@ test("(d5) a delayed provider never holds back the cards that already answered",
   assert.equal(slots[1].children[0], glmCard, "an answered card is not rebuilt when another provider lands");
   assert.deepEqual(
     page.labels(),
-    ["DeepSeek", "GLM Coding Plan", "Kimi Code", "OpenCode Go"],
+    ["DeepSeek", "GLM Coding Plan", "Kimi Code", "OpenCode Go", "OpenAI Codex"],
     "cards stay in providerIds order",
   );
   assert.equal(page.elements.get("updated").textContent, "刚刚更新");
@@ -626,7 +654,7 @@ test("(d6) manual refresh POSTs every provider concurrently and locks the button
 
 test("(d7) a provider failure is a card and a degraded header, not a transport error", async () => {
   const page = await boot({
-    providerStatus: { glm: { status: "unauthorized", message: "credentials rejected", messageKey: "authRejected", code: "401" } },
+    providerStatus: { "glm": { status: "unauthorized", message: "credentials rejected", messageKey: "authRejected", code: "401" } },
   });
   await page.flush();
   assert.equal(page.requests.length, PROVIDER_COUNT, "a degraded provider still counts as an answered read");
@@ -641,7 +669,7 @@ test("(d7) a provider failure is a card and a degraded header, not a transport e
 test("(d7b) an unconfigured provider has no card and does not degrade the board", async () => {
   const page = await boot({
     providerStatus: {
-      glm: {
+      "glm": {
         status: "not-configured",
         message: "Set ZAI_CODING_CN_API_KEY to show the GLM Coding Plan quota.",
         messageKey: "notConfigured",
@@ -654,10 +682,10 @@ test("(d7b) an unconfigured provider has no card and does not degrade the board"
   const slots = page.slots();
   assert.equal(slots.length, PROVIDER_COUNT, "the slot stays so a later credential can paint into it");
   assert.equal(slots[1].children.length, 0, "the unconfigured slot paints nothing at all");
-  assert.deepEqual(page.labels().filter(Boolean), ["DeepSeek", "Kimi Code", "OpenCode Go"]);
+  assert.deepEqual(page.labels().filter(Boolean), ["DeepSeek", "Kimi Code", "OpenCode Go", "OpenAI Codex"]);
   assert.ok(!page.slotText(1).includes("未配置"), "there is no placeholder card to read");
   assert.equal(page.elements.get("empty").hidden, true, "other providers have cards, so the board is not empty");
-  assert.equal(page.elements.get("subtitle").textContent, "DeepSeek · Kimi Code · OpenCode Go");
+  assert.equal(page.elements.get("subtitle").textContent, "DeepSeek · Kimi Code · OpenCode Go · OpenAI Codex");
   assert.equal(
     page.elements.get("updated").textContent,
     "刚刚更新",
@@ -811,7 +839,7 @@ test("(d15) a shorter series totals only the points the host shipped", async () 
     { date: "2026-10-18", cost: 2.5, tokens: null },
   ];
   const page = await boot({
-    providerStatus: { deepseek: { meta: { dailyUsage: { currency: "CNY", days: 7, points } } } },
+    providerStatus: { "deepseek": { meta: { dailyUsage: { currency: "CNY", days: 7, points } } } },
   });
   await page.flush();
   const text = page.slotText(0);

@@ -29,7 +29,8 @@ dsh-plugin-usage-board/
     │   ├── snapshot.js       按服务商读取 / 缓存 / 去重 + 信封组装
     │   ├── pricing.js        DeepSeek 峰谷计费规则（时段边界 + 未来切换时刻）
     │   ├── holiday-calendar.js  第三方节假日日历（chinese-days）的可选桥接
-    │   ├── providers/        四家服务各自的适配器
+    │   ├── providers/        五家服务各自的适配器
+    │   ├── codex-auth.js      只读 Codex Connect 的 OAuth 文档（不刷新、不写回）
     │   └── web/dashboard.html 独立页面（纯 HTML，不依赖面板）
     └── client/               浏览器半边源码（打包进 lib/client.js）
         ├── panel.js          侧边栏面板与独立页面共用数据的渲染层
@@ -55,7 +56,7 @@ dsh-plugin-usage-board/
 
 ```
 浏览器（侧边栏面板 / 独立页面）
-        │  GET  /usage-board/api/provider?id=deepseek|glm|kimi|opencode-go （各家并发，各自返回）
+        │  GET  /usage-board/api/provider?id=deepseek|glm|kimi|opencode-go|openai-codex （各家并发，各自返回）
         │  POST /usage-board/api/provider?id=…                  （手动刷新，单家强制）
         ▼
    routes.js ──► snapshot.js（按服务商缓存 + 按服务商 in-flight 合并）
@@ -63,9 +64,11 @@ dsh-plugin-usage-board/
                         ├─ deepseek.js ─► platform.deepseek.com  账号接口
                         ├─ glm.js      ─► open.bigmodel.cn        额度接口
                         ├─ kimi.js     ─► api.kimi.com           订阅用量接口
-                        └─ opencode-go.js ─► opencode.ai/zen/go  订阅用量接口
+                        ├─ opencode-go.js ─► opencode.ai/zen/go  订阅用量接口
+                        └─ openai-codex.js ─► chatgpt.com/backend-api/wham/usage  ChatGPT 用量接口
                         │
-                   credentials.js（凭据服务的引用层 + 记录层）
+                   credentials.js（凭据服务的引用层 + 记录层；前四家）
+                   codex-auth.js（只读 $DSH_HOME/.openai-codex-auth.json；不刷新、不写回）
 ```
 
 兼容的聚合读取仍然存在，并复用同一份按服务商缓存：
@@ -253,7 +256,7 @@ tool.js ──► SnapshotService（与面板完全相同的缓存 / in-flight �
 
 ```jsonc
 {
-  "id": "glm",                       // deepseek | glm | kimi | opencode-go
+  "id": "glm",                       // deepseek | glm | kimi | opencode-go | openai-codex
   "label": "GLM Coding Plan",
   "status": "ok",
   "message": null,                   // 失败时的一句话说明
@@ -391,6 +394,37 @@ GLM 和 Kimi 只有额度窗口，DeepSeek 只有余额和历史。界面必须�
 - 该接口随时可能改形状；适配器把任何解析失败报成 `invalid-response` 并保留 `rawSnippet`，
   绝不返回一个猜出来的数字。
 
+### OpenAI Codex
+
+- 这是**订阅**服务，不是 API-key 钱包。凭据是 Codex Connect 写在
+  `$DSH_HOME/.openai-codex-auth.json` 的 OAuth v2 文档（`activeAccountId` + `credentials[]`）；
+  适配器只读 `activeAccountId` 对应的 `access/accountId/expires`，**不返回 refresh token，也不写文件**。
+- 端点 `GET https://chatgpt.com/backend-api/wham/usage`，请求头
+  `Authorization: Bearer <access>`、`chatgpt-account-id: <accountId>`、`originator: deepseek-harness`、
+  `user-agent: dsh-plugin-usage-board`。这是 Codex 官方客户端使用的 ChatGPT 用量路由，不是公开
+  文档化的 API；主机侧用 `fetchJson(..., { redirect: 'error' })` 避免 Bearer 跟随重定向。
+- 响应里的 `rate_limit.primary_window`（18000 秒）和 `secondary_window`（604800 秒）分别映射为
+  `openai-codex.5h` / `openai-codex.weekly`；`additional_rate_limits` 的每个计量桶映射为
+  `openai-codex.<metered_feature>.<tag>`，labelKey 按窗口时长复用通用文案，`note` 写上游的
+  `limit_name`（如 `Spark`）。未知时长用 `<seconds>s` tag 和 `openai-codex.window` 文案。
+- `used_percent` 是唯一的额度量（0–100 的已用百分比），没有绝对 used/limit；行的
+  `limit/used/remaining` 全为 null，`percent` 原样取上游值，`derivedPercent` 为 null。
+  `reset_at`（Unix 秒）转成毫秒；非法值只丢重置时刻，不丢整行。`plan_type` 映射为
+  `ChatGPT Plus/Pro/Team/...`，未知值原样保留（≤64 字符）。
+- **隐私边界：** 响应里的 `email`、`user_id`、`account_id` 不进入行；`account` 恒为 null（与 DeepSeek
+  适配器的“身份不是用量”规则一致）。`credits` 与 `spend_control.individual_limit` 目前不投影：
+  协议没有币种中性的余额位置，当前账户两者也为空。
+- **只读与轮换：** Codex Connect 在 access token 剩余不足 5 分钟时自动刷新并原子写回；本插件每次
+  读取都重新打开文档，401/403 时重读一次，access 变了才重试一次。它不使用 refresh token，因此
+  不会与 Codex Connect 的轮换竞争，也不会破坏登录。连续约 10 天没有任何 Codex Connect 活动时，
+  没有组件触发续期，卡片显示 `codexReauth`，提示去 Codex Connect 续期。
+- **失败：** 文档缺失 → `not-configured`（面板隐藏）；不可读/权限过宽/格式不支持 →
+  `upstream-error` + `codexAuthFile`；401/403 → `unauthorized` + `codexReauth`；429/网络/非 JSON
+  走公共分类。附加桶解析失败只计入 `meta.skippedAdditional`，不会隐藏主额度。
+- **不进入 composer 信息条。** Codex Connect 已经为 GPT 模型在 `conversation.input.right` 显示
+  自己的额度圆环；本插件的 `USAGE_PROVIDER_BY_ROUTE` 故意不映射 `openai-codex`，避免两个圆环。
+  面板、独立页面与 `usage_query` 仍然覆盖它。
+
 ---
 
 ## 5. 扩展：再加一家服务商
@@ -403,11 +437,14 @@ GLM 和 Kimi 只有额度窗口，DeepSeek 只有余额和历史。界面必须�
      id: 'myservice',
      label: 'My Service',
      credentialRefs: ['MY_SERVICE_API_KEY'],
-     async read({ getSecret, fetchJson, signal, now, timeoutMs }) { /* 返回一个 provider 行 */ },
+     async read({ getSecret, fetchJson, signal, now, timeoutMs, ...extras }) { /* 返回一个 provider 行 */ },
    };
    ```
 
    必须用 `makeProvider` / `makeWindow` / `makeBalance` 构造返回值，这样每个字段都一定有值。
+   文件型凭据（如 OpenAI Codex，由另一个插件写 OAuth 文档）可以令 `credentialRefs` 为空数组，
+   并通过 `lib/index.js` 传给 `SnapshotService` 的 `extras`（例如 `{ codexHome }`）取得路径；
+   `runAdapter` 会先展开 extras、再写入核心 seam，因此 extras 不能覆盖 `getSecret`/`fetchJson`。
 3. 注册进 `src/host/providers/index.js` 的 `PROVIDERS`。**逐家加载会自动覆盖新服务商**：
    `SnapshotService` 按注册表逐个缓存/读取，`GET|POST /api/provider?id=myservice` 和聚合接口
    都会带上它，渲染器按 `PROVIDER_IDS` 顺序并发请求；`usage_query` 工具同样自动覆盖（枚举取自
@@ -441,6 +478,12 @@ GLM 和 Kimi 只有额度窗口，DeepSeek 只有余额和历史。界面必须�
 - **OpenCode Go 的用量路由未公开文档**（`/zen/go/v1/usage`），只给出百分比，没有金额、绝对额度
   或模型归属。上游若改形状，适配器报 `invalid-response`；上游若给出美元计数，需要另做一次
   真实的字段核对后再扩展协议，不能凭现在的百分比反推。
+- **OpenAI Codex 的卡片刻意不进入 composer 信息条**：Codex Connect 已在同一位置为 GPT 模型显示
+  自己的 5 小时/每周额度圆环，重复渲染只会让用户看到两个相同数字。它仍然出现在侧边栏面板、
+  独立页面与 `usage_query` 中。
+- **OpenAI Codex 的 access token 约 10 天过期，续期由 Codex Connect 触发。** 只读方案不会主动
+  刷新；连续 10 天没有任何 Codex Connect 活动时卡片显示 `codexReauth`，去 Codex Connect 的账户页
+  或用一次 Codex 模型即可恢复。这是“不写第三方凭据、不 import 第三方代码”的已知代价。
 - **没有历史持久化**：刷新只反映「此刻」，重启 DSH 不会保留过去的采样。要看趋势得靠
   DeepSeek 自己的每日数据。
 - **`used + remaining` 不等于 `limit`。** GLM 实测 `656 + 1343 = 1999`，而 `usage` 是 `2000`（每周窗口同理：`5831 + 4168 = 9999 / 10000`）。这是上游自己少 1，我们**原样展示，不做任何补偿**——擅自把某个数字加减 1 会让卡片与官方后台对不上，反而更难排查。
@@ -448,7 +491,7 @@ GLM 和 Kimi 只有额度窗口，DeepSeek 只有余额和历史。界面必须�
 - **价格/金额不做汇率换算**：接口给什么币种就显示什么币种。
 - **AI 工具读的是同一份缓存。** `usage_query` 默认不强制刷新，所以它给出的数字可能最多旧
   `ttlMs` 毫秒（结果里会写明最旧一行有多旧）；模型只有显式传 `refresh: true` 才会等待一次上游
-  读取。这是为了避免「AI 每问一句就打一遍四家接口」，代价是问「现在」时数字可能不是秒级最新。
+  读取。这是为了避免「AI 每问一句就打一遍各家接口」，代价是问「现在」时数字可能不是秒级最新。
 - **峰谷规则与节假日数据都会变。** 高峰窗口取自 DeepSeek 官方价格页（核对于 2026-10-18），官方
   调整时段后要同步改 `src/host/pricing.js`；国务院每年重新公布放假安排，插件把 `chinese-days`
   精确锁版本，需要按 README 的步骤主动升级，否则新一年的法定节假日会先按工作日估算（界面有明确

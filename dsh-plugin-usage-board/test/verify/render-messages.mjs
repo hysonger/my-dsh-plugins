@@ -98,7 +98,7 @@ async function bodyUntil(session, needles, timeoutMs = 30_000) {
   }
 }
 
-const LABELS = { deepseek: 'DeepSeek', glm: 'GLM Coding Plan', kimi: 'Kimi Code' };
+const LABELS = { 'deepseek': 'DeepSeek', 'glm': 'GLM Coding Plan', 'kimi': 'Kimi Code' };
 
 /**
  * The slice of a rendered page that belongs to one provider's card, so a

@@ -140,7 +140,7 @@
   const subtitleEl = document.getElementById('subtitle');
   const emptyEl = document.getElementById('empty');
   /** Provider display order when the served page carries no boot data. */
-  const DEFAULT_PROVIDER_IDS = ['deepseek', 'glm', 'kimi', 'opencode-go'];
+  const DEFAULT_PROVIDER_IDS = ['deepseek', 'glm', 'kimi', 'opencode-go', 'openai-codex'];
   const DEFAULT_PROVIDER_PATH = '/usage-board/api/provider';
   const DEFAULT_PROVIDER_QUERY_PARAM = 'id';
   /** Card titles for a provider that failed before ever sending a row. */
@@ -149,6 +149,7 @@
     glm: 'GLM Coding Plan',
     kimi: 'Kimi Code',
     'opencode-go': 'OpenCode Go',
+    'openai-codex': 'OpenAI Codex',
   };
   /**
    * One request per provider, so a slow or hanging upstream holds back only its
@@ -228,6 +229,12 @@
     'opencode-go.5h': '5 小时窗口',
     'opencode-go.weekly': '每周窗口',
     'opencode-go.monthly': '每月窗口',
+    'openai-codex.5h': '5 小时窗口',
+    'openai-codex.weekly': '每周窗口',
+    'openai-codex.hourly': '每小时窗口',
+    'openai-codex.daily': '每日窗口',
+    'openai-codex.monthly': '每月窗口',
+    'openai-codex.window': '用量窗口',
     'deepseek.balance': '余额',
   };
   const STATUS_TEXT = {
@@ -260,6 +267,8 @@
     badResponse: '服务方返回了无法解析的内容。',
     adapterFailed: '读取过程中出现意外错误。',
     noHost: '没有可用的上游地址。',
+    codexReauth: 'OpenAI Codex 的登录已过期或被拒绝；请在 Codex Connect 中续期（打开其账户页或使用一次 Codex 模型）后重试。',
+    codexAuthFile: 'Codex Connect 的授权文件不可读、权限过宽或格式不受支持。',
     'status.upstream-error': '上游服务返回错误。',
     'status.network-error': '网络异常。',
     'status.unauthorized': '凭据被拒绝。',
@@ -464,7 +473,7 @@
    */
   function isFiveHourWindow(win) {
     if (!win || typeof win !== 'object') return false;
-    if (win.id === 'glm.5h' || win.id === 'kimi.5h' || win.id === 'opencode-go.5h') return true;
+    if (win.id === 'glm.5h' || win.id === 'kimi.5h' || win.id === 'opencode-go.5h' || win.id === 'openai-codex.5h') return true;
     const unit = win.unit === null || win.unit === undefined ? '' : String(win.unit);
     return unit === '3' || unit.toLowerCase() === '5h';
   }

@@ -138,6 +138,26 @@
       "url": "https://opencode.ai/zen/go/v1/usage",
       "status": 200,
       "note": "SYNTHETIC: 200 envelope with an empty usage object, for the invalid-response branch."
+    },
+    {
+      "file": "openai-codex-usage.json",
+      "source": "live",
+      "url": "https://chatgpt.com/backend-api/wham/usage",
+      "status": 200,
+      "capturedAt": "2026-11-20T03:03:00.000Z",
+      "redacted": [
+        "user_id",
+        "account_id",
+        "email"
+      ],
+      "note": "Verbatim quota capture with Codex Connect's active OAuth account. Identity fields are removed; the adapter must never copy them into a row."
+    },
+    {
+      "file": "openai-codex-additional.json",
+      "source": "synthetic",
+      "url": "https://chatgpt.com/backend-api/wham/usage",
+      "status": 200,
+      "note": "SYNTHETIC: additional metered buckets, fractional percentages, credits and an individual spend limit, plus malformed additional entries that must be skipped without hiding the shared Codex windows."
     }
   ]
 }

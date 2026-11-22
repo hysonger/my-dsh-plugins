@@ -44,6 +44,7 @@ const MAX_BODY_BYTES = 512 * 1024;
  * @param {string} [options.body]
  * @param {AbortSignal} [options.signal] Caller lifetime; combined with the timeout.
  * @param {number} [options.timeoutMs]
+ * @param {RequestRedirect} [options.redirect] Fetch redirect mode; defaults to 'follow'.
  * @param {typeof fetch} [options.fetchImpl] Injection seam for tests.
  * @param {number} [options.maxBodyBytes]
  * @returns {Promise<FetchJsonResult>}
@@ -55,6 +56,7 @@ export async function fetchJson(url, options = {}) {
     body,
     signal,
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    redirect = 'follow',
     fetchImpl = globalThis.fetch,
     maxBodyBytes = MAX_BODY_BYTES,
   } = options;
@@ -97,7 +99,7 @@ export async function fetchJson(url, options = {}) {
       method,
       headers,
       body,
-      redirect: 'follow',
+      redirect,
       signal: controller.signal,
     });
     result.status = response.status;

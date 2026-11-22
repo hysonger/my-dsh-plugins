@@ -57,6 +57,9 @@ export const PROVIDER_TIMEOUT_MS = 12_000;
  * @property {(message: string) => void} [log] Diagnostics sink.
  * @property {number} [now] Clock injection seam for tests.
  * @property {typeof import('./providers/index.js').PROVIDERS[number]['read']} [readProvider] Adapter injection seam for tests.
+ * @property {Record<string, unknown>} [extras] Adapter-specific inputs shared by every read
+ *   (today: `codexHome`). Extras are spread into the adapter context *before* the
+ *   core seams, so they can never replace `getSecret` or `fetchJson`.
  */
 
 /**
@@ -68,6 +71,7 @@ export class SnapshotService {
   #log;
   #now;
   #readProvider;
+  #extras;
   /** @type {Map<string, CachedRow>} */
   #rows = new Map();
   /** @type {Map<string, Promise<{ row: import('../shared/protocol.js').ProviderSnapshot, startedAt: number }>>} */
@@ -90,6 +94,7 @@ export class SnapshotService {
     this.#log = options.log ?? (() => undefined);
     this.#now = options.now ?? (() => Date.now());
     this.#readProvider = options.readProvider ?? null;
+    this.#extras = options.extras !== null && typeof options.extras === 'object' ? { ...options.extras } : {};
   }
 
   /** Effective cache lifetime in milliseconds. */
@@ -375,6 +380,7 @@ export class SnapshotService {
       signal: controller.signal,
       now: this.#now,
       timeoutMs: PROVIDER_TIMEOUT_MS,
+      extras: this.#extras,
     }).then((row) => {
       // A read that finishes after disposal must not resurrect the cache and
       // hand a disposed service a fresh row to serve.
@@ -443,6 +449,10 @@ export class UnknownProviderError extends Error {
  */
 function withMessageKey(row) {
   if (row.status === 'ok' || row.message === null) return row;
+  // An adapter that owns a provider-specific diagnosis may name its own stable
+  // key (OpenAI Codex distinguishes an expired session from a rejected key).
+  // The generic classifier stays the fallback for every adapter that does not.
+  if (typeof row.messageKey === 'string' && row.messageKey !== '') return row;
   return { ...row, messageKey: classifyMessage(row.status, row.message) };
 }
 
@@ -479,13 +489,14 @@ export function classifyMessage(status, message) {
  * Run one adapter and repair a rejected or malformed result into a protocol row.
  * @param {import('./providers/index.js').ProviderAdapter} adapter
  * @param {(context: object) => Promise<import('../shared/protocol.js').ProviderSnapshot>} read
- * @param {{ getSecret: Function, signal: AbortSignal, now: () => number, timeoutMs: number }} context
+ * @param {{ getSecret: Function, signal: AbortSignal, now: () => number, timeoutMs: number, extras?: Record<string, unknown> }} context
  * @returns {Promise<import('../shared/protocol.js').ProviderSnapshot>}
  */
 async function runAdapter(adapter, read, context) {
   const started = context.now();
   try {
     const row = await read({
+      ...(context.extras ?? {}),
       getSecret: context.getSecret,
       fetchJson,
       signal: context.signal,

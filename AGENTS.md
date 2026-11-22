@@ -6,7 +6,7 @@
 
 | 目录 | 说明 |
 |---|---|
-| `dsh-plugin-usage-board/` | 用量看板插件：在 DSH Web 侧边栏面板中显示 DeepSeek（余额与近 14 天消耗趋势）、GLM Coding Plan 与 Kimi Code（5 小时/每周额度窗口）的用量、额度和余额。数据全部来自三家官方接口，凭据复用 DSH 已保存的授权，密钥不经浏览器。另注册 `usage_query` 工具，让 AI 直接查询同一份用量、额度与余额。详见其 [README](dsh-plugin-usage-board/README.md) 与 [docs/ARCHITECTURE.md](dsh-plugin-usage-board/docs/ARCHITECTURE.md)。 |
+| `dsh-plugin-usage-board/` | 用量看板插件：在 DSH Web 侧边栏面板中显示 DeepSeek（余额与近 14 天消耗趋势）、GLM Coding Plan、Kimi Code、OpenCode Go 与 OpenAI Codex（ChatGPT 订阅的 5 小时/每周额度）的用量、额度和余额。数据来自各家官方接口，凭据复用 DSH 已保存的授权（OpenAI Codex 只读复用 Codex Connect 的 OAuth 登录，不刷新、不写回），密钥不经浏览器。另注册 `usage_query` 工具，让 AI 直接查询同一份用量、额度与余额。详见其 [README](dsh-plugin-usage-board/README.md) 与 [docs/ARCHITECTURE.md](dsh-plugin-usage-board/docs/ARCHITECTURE.md)。 |
 | `dsh-plugin-kimi-web-search/` | Kimi Code 网页工具：提供独立的 `kimi_web_search` / `kimi_web_fetch` 与配套 Web 卡片，直连 Kimi Search/Fetch API；旧 `kimi-code-search` Provider 可显式启用，默认不改变内置 DeepSeek 工具选择。详见其 [README](dsh-plugin-kimi-web-search/README.md) 与 [docs/RESEARCH.md](dsh-plugin-kimi-web-search/docs/RESEARCH.md)。 |
 | `dsh-plugin-open-here/` | 终端直达插件：提供 `dsh-open [dir]` 命令，从终端（及 Finder 右键快速操作、工具栏按钮、打开方式、Dock 拖放等 macOS 入口）在运行中的 DSH App/Web GUI 中打开目录为工作区。宿主路由 + 客户端 SSE 桥，详见其 [README](dsh-plugin-open-here/README.md)；Finder 集成的模板与脚本在其 `macos/` 目录。 |
 | `dsh-plugin-mermaid/` | Mermaid 图表插件：在已完成的助手回复中原位把 `mermaid` / `mmd` fence 渲染为图，支持滚轮/触摸板缩放、拖动平移、独立大图预览、源码/图表切换和复制；本地打包 Mermaid，严格安全配置。详见其 [README](dsh-plugin-mermaid/README.md)。 |

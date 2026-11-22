@@ -125,7 +125,15 @@ function samePopoverFallbackStyle(left, right) {
 const COMPOSER_SLOT_ID = "usage-board-provider";
 const COMPOSER_SLOT_ORDER = 100;
 
-/** DSH provider-route id -> usage-board provider id. No name heuristics. */
+/**
+ * DSH provider-route id -> usage-board provider id. No name heuristics.
+ *
+ * `openai-codex` is deliberately absent: Codex Connect already injects its own
+ * `conversation.input.right` quota indicator for every GPT model, with the same
+ * 5-hour/weekly windows plus its Fast Mode control. Mapping that route here
+ * would render a second ring for the same quota. The board panel and the
+ * `usage_query` tool still cover OpenAI Codex; only this strip stays out.
+ */
 const USAGE_PROVIDER_BY_ROUTE = {
   "deepseek-account": "deepseek",
   "deepseek-official": "deepseek",

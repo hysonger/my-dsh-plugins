@@ -17,6 +17,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +34,9 @@ const SECRETS = {
   ZAI_CODING_CN_API_KEY: 'fake0000.FAKE-GLM-CODING-PLAN-KEY-0123456789',
   KIMI_CODING_API_KEY: 'sk-kimi-FAKE-KIMI-CODE-SUBSCRIPTION-0123456789',
   OPENCODE_GO_API_KEY: 'oc_sk_FAKE-OPENCODE-GO-KEY-0123456789abcdef',
+  OPENAI_CODEX_ACCESS: 'codex-FAKE-ACCESS-TOKEN-0123456789abcdef',
+  OPENAI_CODEX_ACCOUNT: '11111111-2222-3333-4444-555555555555',
+  OPENAI_CODEX_REFRESH: 'codex-FAKE-REFRESH-TOKEN-0123456789abcdef',
 };
 
 const SUMMARY_URL = 'https://platform.deepseek.com/api/v0/users/get_user_summary';
@@ -50,6 +54,7 @@ const DEEPSEEK_IDENTITY_URL = 'https://platform.deepseek.com/auth-api/v0/users/c
 const KIMI_CN_URL = 'https://api.kimi.com/coding/v1/usages';
 const KIMI_INTL_URL = 'https://api.kimi.ai/coding/v1/usages';
 const OPENCODE_GO_USAGE_URL = 'https://opencode.ai/zen/go/v1/usage';
+const OPENAI_CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
 
 /** Every status the protocol defines. */
 const STATUSES = new Set([
@@ -178,6 +183,7 @@ async function run(id, options) {
     signal: options.signal,
     now: options.now ?? FIXTURE_NOW,
     timeoutMs: options.timeoutMs,
+    codexHome: options.codexHome,
   });
   assertSnapshotShape(snapshot);
   return { snapshot, fetch, resolvedRefs };
@@ -277,10 +283,13 @@ describe('provider registry', () => {
     for (const adapter of PROVIDERS) {
       assert.equal(typeof adapter.label, 'string');
       assert.ok(adapter.label.length > 0);
-      assert.ok(Array.isArray(adapter.credentialRefs) && adapter.credentialRefs.length > 0);
+      // File-backed providers (OpenAI Codex) own no environment reference;
+      // their credential is the OAuth document Codex Connect writes.
+      assert.ok(Array.isArray(adapter.credentialRefs));
       for (const ref of adapter.credentialRefs) assert.equal(typeof ref, 'string');
       assert.equal(typeof adapter.read, 'function');
     }
+    assert.deepEqual(providerById('openai-codex').credentialRefs, []);
     assert.equal(providerById('nope'), undefined);
   });
 });
@@ -1137,5 +1146,316 @@ describe('opencode-go adapter', () => {
     });
     assert.equal(snapshot.status, 'upstream-error');
     assert.equal(snapshot.code, 'E_INTERNAL');
+  });
+});
+
+
+// ── OpenAI Codex ─────────────────────────────────────────────────────────────
+
+/**
+ * One OAuth document shaped like Codex Connect's v2 file. Refreshes never
+ * appear in a row, but including one here proves the reader does not copy it.
+ * @param {object} [overrides]
+ * @returns {object}
+ */
+function codexDocument(overrides = {}) {
+  return {
+    version: 2,
+    activeAccountId: SECRETS.OPENAI_CODEX_ACCOUNT,
+    credentials: [
+      {
+        type: 'oauth',
+        access: SECRETS.OPENAI_CODEX_ACCESS,
+        refresh: SECRETS.OPENAI_CODEX_REFRESH,
+        expires: FIXTURE_NOW + 10 * 24 * 60 * 60 * 1000,
+        accountId: SECRETS.OPENAI_CODEX_ACCOUNT,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+/**
+ * Create a temporary DSH home with one owner-only Codex document.
+ * @param {import('node:test').TestContext} t
+ * @param {object} [document]
+ * @returns {{ home: string, file: string }}
+ */
+function makeCodexHome(t, document = codexDocument()) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-board-codex-'));
+  const file = path.join(home, '.openai-codex-auth.json');
+  fs.writeFileSync(file, JSON.stringify(document, null, 2), { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  return { home, file };
+}
+
+describe('openai-codex adapter', () => {
+  const usage = fixture('openai-codex-usage.json');
+  const routes = { [OPENAI_CODEX_USAGE_URL]: ok200(usage) };
+
+  it('normalizes the live payload into the ChatGPT plan and two windows', async (t) => {
+    const { home, file } = makeCodexHome(t);
+    const before = { text: fs.readFileSync(file, 'utf8'), mtime: fs.statSync(file).mtimeMs };
+    const { snapshot, fetch } = await run('openai-codex', { routes, codexHome: home });
+
+    assert.equal(snapshot.status, 'ok');
+    assert.equal(snapshot.plan, 'ChatGPT Plus');
+    assert.equal(snapshot.account, null);
+    assert.deepEqual(snapshot.windows.map((window) => window.id), ['openai-codex.5h', 'openai-codex.weekly']);
+    assert.equal(snapshot.windows[0].labelKey, 'openai-codex.5h');
+    assert.equal(snapshot.windows[0].unit, '5h');
+    assert.equal(snapshot.windows[0].percent, 13);
+    assert.equal(snapshot.windows[0].limit, null);
+    assert.equal(snapshot.windows[0].used, null);
+    assert.equal(snapshot.windows[0].remaining, null);
+    assert.equal(snapshot.windows[0].resetAt, 1795125558 * 1000);
+    assert.equal(snapshot.windows[1].percent, 84);
+    assert.equal(snapshot.windows[1].resetAt, 1795315029 * 1000);
+    assert.deepEqual(snapshot.balances, []);
+    assert.equal(snapshot.meta.host, 'chatgpt.com');
+    assert.equal(snapshot.meta.source, 'wham-usage-api');
+
+    const request = fetch.calls[0].options;
+    assert.equal(request.redirect, 'error');
+    assert.equal(request.headers.Authorization, `Bearer ${SECRETS.OPENAI_CODEX_ACCESS}`);
+    assert.equal(request.headers['chatgpt-account-id'], SECRETS.OPENAI_CODEX_ACCOUNT);
+    assert.equal(request.headers.originator, 'deepseek-harness');
+    assert.equal(request.headers['user-agent'], 'dsh-plugin-usage-board');
+
+    assertNoSecret(snapshot);
+    assert.ok(!JSON.stringify(snapshot).includes('email'), 'the row must not carry the raw email field');
+    assert.ok(!JSON.stringify(snapshot).includes('user_id'), 'the row must not carry the raw user id');
+    // Read-only provider: the credential document is byte-identical afterwards.
+    assert.equal(fs.readFileSync(file, 'utf8'), before.text);
+    assert.equal(fs.statSync(file).mtimeMs, before.mtime);
+  });
+
+  it('reads only the active account', async (t) => {
+    const other = '99999999-9999-9999-9999-999999999999';
+    const { home } = makeCodexHome(
+      t,
+      codexDocument({
+        credentials: [
+          {
+            type: 'oauth',
+            access: 'codex-OTHER-ACCOUNT-TOKEN-0123456789abcdef',
+            refresh: 'codex-OTHER-REFRESH-TOKEN-0123456789abcdef',
+            expires: FIXTURE_NOW + 10 * 24 * 60 * 60 * 1000,
+            accountId: other,
+          },
+          codexDocument().credentials[0],
+        ],
+      }),
+    );
+    const { snapshot, fetch } = await run('openai-codex', { routes, codexHome: home });
+    assert.equal(snapshot.status, 'ok');
+    assert.equal(fetch.calls[0].options.headers.Authorization, `Bearer ${SECRETS.OPENAI_CODEX_ACCESS}`);
+    assert.equal(fetch.calls[0].options.headers['chatgpt-account-id'], SECRETS.OPENAI_CODEX_ACCOUNT);
+  });
+
+  it('reports not-configured with no document and never calls upstream', async (t) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-board-codex-empty-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const { snapshot, fetch } = await run('openai-codex', { routes, codexHome: home });
+    assert.equal(snapshot.status, 'not-configured');
+    assert.match(snapshot.message, /not signed in/i);
+    assert.equal(fetch.calls.length, 0);
+  });
+
+  it('maps an unreadable or malformed document to codexAuthFile', async (t) => {
+    const { home, file } = makeCodexHome(t);
+    fs.writeFileSync(file, '{not json', { mode: 0o600 });
+    const malformed = await run('openai-codex', { routes, codexHome: home });
+    assert.equal(malformed.snapshot.status, 'upstream-error');
+    assert.equal(malformed.snapshot.code, 'E_CODEX_AUTH_FORMAT');
+    assert.equal(malformed.snapshot.messageKey, 'codexAuthFile');
+    assert.equal(malformed.fetch.calls.length, 0);
+    assertNoSecret(malformed.snapshot);
+
+    if (process.platform !== 'win32') {
+      const secure = makeCodexHome(t);
+      fs.chmodSync(secure.file, 0o644);
+      const insecure = await run('openai-codex', { routes, codexHome: secure.home });
+      assert.equal(insecure.snapshot.status, 'upstream-error');
+      assert.equal(insecure.snapshot.code, 'E_CODEX_AUTH_INSECURE');
+      assert.equal(insecure.snapshot.messageKey, 'codexAuthFile');
+      assert.equal(insecure.fetch.calls.length, 0);
+    }
+  });
+
+  it('emits additional buckets best-effort and skips malformed entries', async (t) => {
+    const { home } = makeCodexHome(t);
+    const additional = fixture('openai-codex-additional.json');
+    const { snapshot } = await run('openai-codex', {
+      routes: { [OPENAI_CODEX_USAGE_URL]: ok200(additional) },
+      codexHome: home,
+    });
+
+    assert.equal(snapshot.status, 'ok');
+    assert.equal(snapshot.plan, 'ChatGPT Pro');
+    assert.deepEqual(snapshot.windows.map((window) => window.id), [
+      'openai-codex.5h',
+      'openai-codex.weekly',
+      'openai-codex.spark.5h',
+      'openai-codex.spark.weekly',
+      'openai-codex.unknown-bucket.hourly',
+    ]);
+    assert.equal(snapshot.windows[2].note, 'Spark');
+    assert.equal(snapshot.windows[2].percent, 50);
+    assert.equal(snapshot.windows[4].labelKey, 'openai-codex.hourly');
+    assert.equal(snapshot.windows[4].unit, 'hourly');
+    assert.equal(snapshot.meta.skippedAdditional, 2);
+    // Credits and the individual spend limit are deliberately not projected.
+    assert.deepEqual(snapshot.balances, []);
+    assertNoSecret(snapshot);
+  });
+
+  it('maps 401 to codexReauth and does not retry when the token did not change', async (t) => {
+    const { home } = makeCodexHome(t);
+    const unauthorized = { json: { error: 'expired' }, status: 401 };
+    const { snapshot } = await run('openai-codex', {
+      routes: { [OPENAI_CODEX_USAGE_URL]: unauthorized },
+      codexHome: home,
+    });
+    assert.equal(snapshot.status, 'unauthorized');
+    assert.equal(snapshot.code, 'HTTP 401');
+    assert.equal(snapshot.messageKey, 'codexReauth');
+    assertNoSecret(snapshot);
+  });
+
+  it('retries exactly once when the document rotated after a 401', async (t) => {
+    const { home, file } = makeCodexHome(t);
+    const adapter = providerById('openai-codex');
+    const rotated = 'codex-ROTATED-ACCESS-TOKEN-0123456789abcdef';
+    /** @type {string[]} */
+    const tokens = [];
+    let calls = 0;
+    const fetchJson = async (url, options) => {
+      assert.equal(url, OPENAI_CODEX_USAGE_URL);
+      calls += 1;
+      tokens.push(options.headers.Authorization);
+      if (calls === 1) {
+        // Codex Connect replaces the document while our first read is rejected.
+        fs.writeFileSync(
+          file,
+          JSON.stringify(codexDocument({ credentials: [{ ...codexDocument().credentials[0], access: rotated }] }), null, 2),
+          { mode: 0o600 },
+        );
+        return { ok: false, status: 401, headers: {}, json: { error: 'expired' }, text: '{}', error: null, aborted: false, latencyMs: 1 };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: {},
+        json: usage,
+        text: JSON.stringify(usage),
+        error: null,
+        aborted: false,
+        latencyMs: 1,
+      };
+    };
+
+    const snapshot = await adapter.read({ fetchJson, codexHome: home, now: () => FIXTURE_NOW });
+    assertSnapshotShape(snapshot);
+    assert.equal(calls, 2, 'a changed token earns exactly one retry');
+    assert.equal(tokens[0], `Bearer ${SECRETS.OPENAI_CODEX_ACCESS}`);
+    assert.equal(tokens[1], `Bearer ${rotated}`);
+    assert.equal(snapshot.status, 'ok');
+    assertNoSecret(snapshot);
+  });
+
+  it('maps 403 after a changed-token retry to codexReauth', async (t) => {
+    const { home, file } = makeCodexHome(t);
+    const adapter = providerById('openai-codex');
+    const rotated = 'codex-ROTATED-DENIED-TOKEN-0123456789abcdef';
+    let calls = 0;
+    const fetchJson = async () => {
+      calls += 1;
+      fs.writeFileSync(
+        file,
+        JSON.stringify(codexDocument({ credentials: [{ ...codexDocument().credentials[0], access: rotated }] }), null, 2),
+        { mode: 0o600 },
+      );
+      return { ok: false, status: 403, headers: {}, json: { error: 'forbidden' }, text: '{}', error: null, aborted: false, latencyMs: 1 };
+    };
+    const snapshot = await adapter.read({ fetchJson, codexHome: home, now: () => FIXTURE_NOW });
+    assertSnapshotShape(snapshot);
+    assert.equal(calls, 2);
+    assert.equal(snapshot.status, 'unauthorized');
+    assert.equal(snapshot.code, 'HTTP 403');
+    assert.equal(snapshot.messageKey, 'codexReauth');
+  });
+
+  it('maps 429, non-JSON and transport failures', async (t) => {
+    const { home } = makeCodexHome(t);
+    const cases = [
+      [{ json: { error: 'slow' }, status: 429 }, 'rate-limited', 'HTTP 429'],
+      [{ json: undefined, status: 200, text: '<html>oops</html>' }, 'invalid-response', 'E_NOT_JSON'],
+      [{ json: undefined, status: null, error: { name: 'TimeoutError', message: 'too slow' } }, 'network-error', 'TimeoutError'],
+      [{ json: undefined, status: null, aborted: true, error: { name: 'AbortError', message: 'x' } }, 'network-error', 'ABORTED'],
+    ];
+    for (const [result, status, code] of cases) {
+      const { snapshot } = await run('openai-codex', {
+        routes: { [OPENAI_CODEX_USAGE_URL]: result },
+        codexHome: home,
+      });
+      assert.equal(snapshot.status, status);
+      assert.equal(snapshot.code, code);
+      assertNoSecret(snapshot);
+    }
+  });
+
+  it('never reports ok on a guess: no rate-limit data and malformed windows are invalid-response', async (t) => {
+    const { home } = makeCodexHome(t);
+    const bodies = [
+      {},
+      { hello: 'world' },
+      { rate_limit: { primary_window: { used_percent: 101, limit_window_seconds: 18000 } } },
+      { rate_limit: { primary_window: { used_percent: 10, limit_window_seconds: 0 } } },
+      { rate_limit: 'nope' },
+    ];
+    for (const body of bodies) {
+      const { snapshot } = await run('openai-codex', {
+        routes: { [OPENAI_CODEX_USAGE_URL]: ok200(body) },
+        codexHome: home,
+      });
+      assert.equal(snapshot.status, 'invalid-response');
+      assert.equal(snapshot.windows.length, 0);
+    }
+  });
+
+  it('treats an explicit null rate_limit as an empty, successful quota row', async (t) => {
+    const { home } = makeCodexHome(t);
+    const { snapshot } = await run('openai-codex', {
+      routes: { [OPENAI_CODEX_USAGE_URL]: ok200({ plan_type: 'free', rate_limit: null, additional_rate_limits: null }) },
+      codexHome: home,
+    });
+    assert.equal(snapshot.status, 'ok');
+    assert.equal(snapshot.plan, 'ChatGPT Free');
+    assert.deepEqual(snapshot.windows, []);
+  });
+
+  it('aborts before starting when the signal is already aborted', async (t) => {
+    const { home } = makeCodexHome(t);
+    const { snapshot, fetch } = await run('openai-codex', {
+      routes,
+      codexHome: home,
+      signal: AbortSignal.abort(),
+    });
+    assert.equal(snapshot.status, 'network-error');
+    assert.equal(snapshot.code, 'ABORTED');
+    assert.equal(fetch.calls.length, 0);
+  });
+
+  it('is total when the transport throws', async (t) => {
+    const { home } = makeCodexHome(t);
+    const { snapshot } = await run('openai-codex', {
+      routes: { [OPENAI_CODEX_USAGE_URL]: { throw: new Error('boom') } },
+      codexHome: home,
+    });
+    assert.equal(snapshot.status, 'upstream-error');
+    assert.equal(snapshot.code, 'E_INTERNAL');
+    assertNoSecret(snapshot);
   });
 });
