@@ -4,7 +4,7 @@
  * The host's `SnapshotService` imports {@link PROVIDERS} and calls each
  * adapter's `read()` with the shared context. The order here is the order the
  * dashboard renders, and matches `PROVIDER_IDS` in the frozen protocol:
- * deepseek, glm, kimi, opencode-go, openai-codex.
+ * deepseek-account, zai-coding-cn, kimi-coding, opencode-go, openai-codex.
  *
  * Each adapter is `{ id, label, credentialRefs, read(context) }` and is total —
  * `read()` always resolves a `ProviderSnapshot` and never rejects, so one

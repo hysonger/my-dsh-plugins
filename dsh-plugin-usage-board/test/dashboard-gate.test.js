@@ -45,7 +45,7 @@ const SCRIPT = (() => {
   return blocks[blocks.length - 1];
 })();
 
-const PROVIDER_IDS = ["deepseek", "glm", "kimi", "opencode-go", "openai-codex"];
+const PROVIDER_IDS = ["deepseek-account", "zai-coding-cn", "kimi-coding", "opencode-go", "openai-codex"];
 const PROVIDER_COUNT = PROVIDER_IDS.length;
 const PROVIDER_PATH = "/usage-board/api/provider";
 const PROVIDER_QUERY_PARAM = "id";
@@ -122,7 +122,7 @@ function chartBars(card) {
  * @returns {object}
  */
 function fixtureRow(id, nowMs) {
-  if (id === "deepseek") {
+  if (id === "deepseek-account") {
     return {
       id,
       label: "DeepSeek",
@@ -189,7 +189,7 @@ function fixtureRow(id, nowMs) {
       latencyMs: 120,
     };
   }
-  if (id === "glm") {
+  if (id === "zai-coding-cn") {
     return {
       id,
       label: "GLM Coding Plan",
@@ -200,12 +200,12 @@ function fixtureRow(id, nowMs) {
       plan: "Coding Plan",
       windows: [
         {
-          id: "glm.5h", labelKey: "glm.5h", unit: 3, number: 5,
+          id: "zai-coding-cn.5h", labelKey: "zai-coding-cn.5h", unit: 3, number: 5,
           limit: 2000, used: 656, remaining: 1344, percent: 32, derivedPercent: 32.8,
           resetAt: nowMs + 7_200_000, note: null,
         },
         {
-          id: "glm.weekly", labelKey: "glm.weekly", unit: 6, number: null,
+          id: "zai-coding-cn.weekly", labelKey: "zai-coding-cn.weekly", unit: 6, number: null,
           limit: 5000, used: 100, remaining: 4900, percent: 2, derivedPercent: 2,
           resetAt: nowMs + 259_200_000, note: null,
         },
@@ -292,7 +292,7 @@ function fixtureRow(id, nowMs) {
     code: null,
     plan: "Code",
     windows: [{
-      id: "kimi.5h", labelKey: "kimi.5h", unit: 3, number: null,
+      id: "kimi-coding.5h", labelKey: "kimi-coding.5h", unit: 3, number: null,
       limit: 100, used: 10, remaining: 90, percent: 10, derivedPercent: 10,
       resetAt: nowMs + 3_600_000, note: null,
     }],
@@ -601,7 +601,7 @@ test("(d4) a hidden page still skips its ttl reads until it is visible again", a
 });
 
 test("(d5) a delayed provider never holds back the cards that already answered", async () => {
-  const page = await boot({ hold: ["deepseek"] });
+  const page = await boot({ hold: ["deepseek-account"] });
   await page.flush();
   assert.equal(page.requests.length, PROVIDER_COUNT, "every provider read starts at boot instead of one after another");
 
@@ -618,7 +618,7 @@ test("(d5) a delayed provider never holds back the cards that already answered",
   assert.equal(page.elements.get("refresh").disabled, true, "refresh stays disabled while any read is in flight");
 
   const glmCard = slots[1].children[0];
-  page.releaseProvider("deepseek");
+  page.releaseProvider("deepseek-account");
   await page.flush();
   assert.equal(slots[0].children[0].className, "card", "the delayed provider's own card appears when it answers");
   assert.match(page.slotText(0), /DeepSeek/);
@@ -637,7 +637,7 @@ test("(d6) manual refresh POSTs every provider concurrently and locks the button
   await page.flush();
   assert.equal(page.requests.length, PROVIDER_COUNT);
 
-  page.holdProvider("glm");
+  page.holdProvider("zai-coding-cn");
   page.clickRefresh();
   await page.flush();
   const forced = page.requests.slice(PROVIDER_COUNT);
@@ -646,7 +646,7 @@ test("(d6) manual refresh POSTs every provider concurrently and locks the button
   assert.ok(forced.every((request) => request.method === "POST"), "manual refresh forces fresh per-provider reads");
   assert.equal(page.elements.get("refresh").disabled, true, "the button stays locked while a provider read is in flight");
 
-  page.releaseProvider("glm");
+  page.releaseProvider("zai-coding-cn");
   await page.flush();
   assert.equal(page.requests.length, PROVIDER_COUNT * 2, "nothing beyond the requested cycle was fired");
   assert.equal(page.elements.get("refresh").disabled, false);
@@ -654,7 +654,7 @@ test("(d6) manual refresh POSTs every provider concurrently and locks the button
 
 test("(d7) a provider failure is a card and a degraded header, not a transport error", async () => {
   const page = await boot({
-    providerStatus: { "glm": { status: "unauthorized", message: "credentials rejected", messageKey: "authRejected", code: "401" } },
+    providerStatus: { "zai-coding-cn": { status: "unauthorized", message: "credentials rejected", messageKey: "authRejected", code: "401" } },
   });
   await page.flush();
   assert.equal(page.requests.length, PROVIDER_COUNT, "a degraded provider still counts as an answered read");
@@ -669,7 +669,7 @@ test("(d7) a provider failure is a card and a degraded header, not a transport e
 test("(d7b) an unconfigured provider has no card and does not degrade the board", async () => {
   const page = await boot({
     providerStatus: {
-      "glm": {
+      "zai-coding-cn": {
         status: "not-configured",
         message: "Set ZAI_CODING_CN_API_KEY to show the GLM Coding Plan quota.",
         messageKey: "notConfigured",
@@ -713,7 +713,7 @@ test("(d7c) a board whose every provider is unconfigured shows the empty state",
 });
 
 test("(d8) a transport failure paints only that provider's card", async () => {
-  const page = await boot({ transportFail: ["glm"] });
+  const page = await boot({ transportFail: ["zai-coding-cn"] });
   await page.flush();
   assert.equal(page.requests.length, PROVIDER_COUNT, "every provider still gets its own read");
   assert.equal(page.slots()[0].children[0].className, "card");
@@ -736,7 +736,7 @@ test("(d9) a board where nothing answered reports failure instead of a false age
 });
 
 test("(d10) a failed forced refresh keeps the numbers already on screen", async () => {
-  const page = await boot({ failOnRefresh: ["glm"] });
+  const page = await boot({ failOnRefresh: ["zai-coding-cn"] });
   await page.flush();
   const glmCard = page.slots()[1].children[0];
   const before = page.slotText(1);
@@ -760,10 +760,10 @@ test("(d11) replacing the DeepSeek card unregisters its billing repaint", async 
   assert.ok(oldPrice, "the DeepSeek card carries the peak/off-peak reminder");
   const detachedChildren = oldPrice.children;
 
-  page.holdProvider("deepseek");
+  page.holdProvider("deepseek-account");
   page.clickRefresh();
   await page.flush();
-  page.releaseProvider("deepseek");
+  page.releaseProvider("deepseek-account");
   await page.flush();
   assert.notEqual(slot.children[0], oldCard, "the DeepSeek card was replaced in place");
   assert.ok(
@@ -776,9 +776,9 @@ test("(d11) replacing the DeepSeek card unregisters its billing repaint", async 
 });
 
 test("(d12) the injected provider contract is used, with safe defaults for an older host", async () => {
-  const custom = await boot({ providerIds: ["glm", "kimi"], providerPath: "/custom/provider", providerQueryParam: "provider" });
+  const custom = await boot({ providerIds: ["zai-coding-cn", "kimi-coding"], providerPath: "/custom/provider", providerQueryParam: "provider" });
   await custom.flush();
-  assert.deepEqual(custom.requests.map((request) => request.id), ["glm", "kimi"], "only the injected providers are read");
+  assert.deepEqual(custom.requests.map((request) => request.id), ["zai-coding-cn", "kimi-coding"], "only the injected providers are read");
   assert.ok(custom.requests.every((request) => request.url.startsWith("/custom/provider?provider=")), "the injected path and query parameter are used");
   assert.deepEqual(custom.labels(), ["GLM Coding Plan", "Kimi Code"]);
 
@@ -839,7 +839,7 @@ test("(d15) a shorter series totals only the points the host shipped", async () 
     { date: "2026-10-18", cost: 2.5, tokens: null },
   ];
   const page = await boot({
-    providerStatus: { "deepseek": { meta: { dailyUsage: { currency: "CNY", days: 7, points } } } },
+    providerStatus: { "deepseek-account": { meta: { dailyUsage: { currency: "CNY", days: 7, points } } } },
   });
   await page.flush();
   const text = page.slotText(0);

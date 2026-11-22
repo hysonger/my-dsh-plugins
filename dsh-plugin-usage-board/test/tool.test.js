@@ -78,7 +78,7 @@ const PRICING = {
 function fixtureRows(options = {}) {
   return [
     makeProvider({
-      id: 'deepseek',
+      id: 'deepseek-account',
       label: 'DeepSeek',
       status: 'ok',
       fetchedAt: NOW - 12_000,
@@ -91,25 +91,25 @@ function fixtureRows(options = {}) {
       },
     }),
     makeProvider({
-      id: 'glm',
+      id: 'zai-coding-cn',
       label: 'GLM Coding Plan',
       status: 'ok',
       plan: 'GLM Coding Lite',
       fetchedAt: NOW - 1_000,
       windows: [
-        makeWindow({ id: 'glm.5h', unit: 3, limit: 2000, used: 656, remaining: 1343, percent: 32, resetAt: NOW + 7_800_000 }),
-        makeWindow({ id: 'glm.weekly', unit: 6, limit: 10_000, used: 5831, remaining: 4168, percent: 58, resetAt: NOW + 3 * 86_400_000 }),
+        makeWindow({ id: 'zai-coding-cn.5h', unit: 3, limit: 2000, used: 656, remaining: 1343, percent: 32, resetAt: NOW + 7_800_000 }),
+        makeWindow({ id: 'zai-coding-cn.weekly', unit: 6, limit: 10_000, used: 5831, remaining: 4168, percent: 58, resetAt: NOW + 3 * 86_400_000 }),
       ],
     }),
     makeProvider({
-      id: 'kimi',
+      id: 'kimi-coding',
       label: 'Kimi Code',
       status: options.allOk === true ? 'ok' : 'unauthorized',
       message: options.allOk === true ? null : 'The Kimi Code credential was rejected.',
       code: options.allOk === true ? null : 'HTTP 401',
       fetchedAt: NOW - 5_000,
       windows: options.allOk === true
-        ? [makeWindow({ id: 'kimi.5h', limit: 100, used: 35, remaining: 65, percent: 35, resetAt: NOW + 1_800_000 })]
+        ? [makeWindow({ id: 'kimi-coding.5h', limit: 100, used: 35, remaining: 65, percent: 35, resetAt: NOW + 1_800_000 })]
         : [],
     }),
     makeProvider({
@@ -296,22 +296,22 @@ test('the openai-codex row is queryable and formats its subscription windows', a
 test('a provider filter reads exactly that provider, unforced', async () => {
   const service = makeService(fixtureRows());
   const tool = createUsageQueryTool({ snapshots: service, now: () => NOW });
-  const value = await tool.execute({ provider: 'glm' });
+  const value = await tool.execute({ provider: 'zai-coding-cn' });
 
-  assert.deepEqual(service.calls, [{ kind: 'getProvider', id: 'glm', force: false }]);
+  assert.deepEqual(service.calls, [{ kind: 'getProvider', id: 'zai-coding-cn', force: false }]);
   assert.equal(value.providers.length, 1);
-  assert.equal(value.providers[0].id, 'glm');
+  assert.equal(value.providers[0].id, 'zai-coding-cn');
 });
 
 test('refresh forces a fresh read on both paths', async () => {
   const service = makeService(fixtureRows());
   const tool = createUsageQueryTool({ snapshots: service, now: () => NOW });
 
-  await tool.execute({ provider: 'kimi', refresh: true });
+  await tool.execute({ provider: 'kimi-coding', refresh: true });
   await tool.execute({ refresh: true });
 
   assert.deepEqual(service.calls, [
-    { kind: 'getProvider', id: 'kimi', force: true },
+    { kind: 'getProvider', id: 'kimi-coding', force: true },
     { kind: 'get', force: true },
   ]);
 });
@@ -322,7 +322,7 @@ test('invalid arguments fail the call without reading upstream', async () => {
 
   await assert.rejects(
     () => tool.execute({ provider: 'nope' }),
-    /Unknown usage provider "nope"\. Known providers: deepseek, glm, kimi, opencode-go, openai-codex\./,
+    /Unknown usage provider "nope"\. Known providers: deepseek-account, zai-coding-cn, kimi-coding, opencode-go, openai-codex\./,
   );
   await assert.rejects(() => tool.execute({ provider: 3 }), /Unknown usage provider 3/);
   await assert.rejects(() => tool.execute({ days: 0 }), /days must be an integer from 1 to 31\./);
@@ -338,7 +338,7 @@ test('invalid arguments fail the call without reading upstream', async () => {
 
 test('a provider failure is data, not a failed tool call', async () => {
   const tool = createUsageQueryTool({ snapshots: makeService(fixtureRows()), now: () => NOW });
-  const value = await tool.execute({ provider: 'kimi' });
+  const value = await tool.execute({ provider: 'kimi-coding' });
 
   const row = value.providers[0];
   assert.equal(row.status, 'unauthorized');
@@ -374,8 +374,8 @@ test('the projection never leaks secrets, raw metadata or nulls', () => {
 
 test('windows keep the derived percentage and never invent used/limit pairs', () => {
   const value = projectUsage(makeSnapshot({ ttlMs: 60_000, providers: fixtureRows() }), { now: NOW });
-  const glm = value.providers.find((row) => row.id === 'glm');
-  const fiveHour = glm.windows.find((window) => window.id === 'glm.5h');
+  const glm = value.providers.find((row) => row.id === 'zai-coding-cn');
+  const fiveHour = glm.windows.find((window) => window.id === 'zai-coding-cn.5h');
   assert.equal(fiveHour.percent, 32.8, 'used / limit wins over the provider-declared 32');
   assert.equal(fiveHour.label, '5-hour window');
   assert.equal(fiveHour.unit, '3');
@@ -388,13 +388,13 @@ test('windows keep the derived percentage and never invent used/limit pairs', ()
 });
 
 test('window labels come from stable ids, with the id as the fallback', () => {
-  assert.equal(windowLabel('glm.5h'), '5-hour window');
-  assert.equal(windowLabel('kimi.weekly'), 'Weekly window');
+  assert.equal(windowLabel('zai-coding-cn.5h'), '5-hour window');
+  assert.equal(windowLabel('kimi-coding.weekly'), 'Weekly window');
   assert.equal(windowLabel('opencode-go.monthly'), 'Monthly window');
-  assert.equal(windowLabel('kimi.3d'), '3-day window');
-  assert.equal(windowLabel('kimi.90m'), '90-minute window');
-  assert.equal(windowLabel('kimi.window'), 'Usage window');
-  assert.equal(windowLabel('glm.unit.3'), 'glm.unit.3', 'an unknown window type is reported verbatim, not guessed');
+  assert.equal(windowLabel('kimi-coding.3d'), '3-day window');
+  assert.equal(windowLabel('kimi-coding.90m'), '90-minute window');
+  assert.equal(windowLabel('kimi-coding.window'), 'Usage window');
+  assert.equal(windowLabel('zai-coding-cn.unit.3'), 'zai-coding-cn.unit.3', 'an unknown window type is reported verbatim, not guessed');
   assert.equal(windowLabel(''), 'Usage window');
 });
 
@@ -403,7 +403,7 @@ test('window labels come from stable ids, with the id as the fallback', () => {
 test('the spend projection totals only the requested trailing days', async () => {
   const tool = createUsageQueryTool({ snapshots: makeService(fixtureRows()), now: () => NOW });
 
-  const seven = (await tool.execute({ provider: 'deepseek', days: 7 })).providers[0].spend;
+  const seven = (await tool.execute({ provider: 'deepseek-account', days: 7 })).providers[0].spend;
   assert.equal(seven.days, 7);
   assert.equal(seven.points.length, 7);
   assert.deepEqual(seven.points.map((point) => point.date), [
@@ -412,21 +412,21 @@ test('the spend projection totals only the requested trailing days', async () =>
   assert.equal(seven.total, 7.5);
   assert.equal(seven.complete, true);
 
-  const three = (await tool.execute({ provider: 'deepseek', days: 3 })).providers[0].spend;
+  const three = (await tool.execute({ provider: 'deepseek-account', days: 3 })).providers[0].spend;
   assert.equal(three.points.length, 3);
   assert.equal(three.total, 4);
 
-  const longerThanHistory = (await tool.execute({ provider: 'deepseek', days: 31 })).providers[0].spend;
+  const longerThanHistory = (await tool.execute({ provider: 'deepseek-account', days: 31 })).providers[0].spend;
   assert.equal(longerThanHistory.points.length, 10);
   assert.equal(longerThanHistory.complete, false, 'a short series must say so instead of implying zero-cost days');
 });
 
 test('spend stays out of the payload unless days was requested', async () => {
   const tool = createUsageQueryTool({ snapshots: makeService(fixtureRows()), now: () => NOW });
-  const value = await tool.execute({ provider: 'deepseek' });
+  const value = await tool.execute({ provider: 'deepseek-account' });
   assert.equal('spend' in value.providers[0], false);
 
-  const withoutHistory = await tool.execute({ provider: 'glm', days: 7 });
+  const withoutHistory = await tool.execute({ provider: 'zai-coding-cn', days: 7 });
   assert.equal('spend' in withoutHistory.providers[0], false, 'providers with no history simply omit spend');
 });
 
@@ -474,13 +474,13 @@ test('the rendered text covers every provider, window and reset instant', () => 
 
   assert.ok(!text.includes('undefined'));
   assert.ok(!/\bnull\b/.test(text));
-  assert.ok(!text.includes('glm.weekly'), 'raw window ids must not leak into prose');
+  assert.ok(!text.includes('zai-coding-cn.weekly'), 'raw window ids must not leak into prose');
   assert.ok(text.length < 4_000, `the rendered text must stay bounded (got ${text.length})`);
 });
 
 test('a service with no numbers renders one honest sentence', () => {
   const value = projectUsage(
-    makeSnapshot({ generatedAt: NOW, ttlMs: 60_000, providers: [makeProvider({ id: 'glm', label: 'GLM Coding Plan', status: 'ok' })] }),
+    makeSnapshot({ generatedAt: NOW, ttlMs: 60_000, providers: [makeProvider({ id: 'zai-coding-cn', label: 'GLM Coding Plan', status: 'ok' })] }),
     { now: NOW },
   );
   const text = formatUsage(value, { now: NOW });
@@ -498,11 +498,11 @@ test('an empty board renders an explicit empty state', () => {
 
 test('the call card names the selected service and echoes the filters', () => {
   const tool = createUsageQueryTool({ snapshots: makeService(fixtureRows()) });
-  assert.deepEqual(tool.presentCall({ provider: 'glm', refresh: true, days: 7 }), {
+  assert.deepEqual(tool.presentCall({ provider: 'zai-coding-cn', refresh: true, days: 7 }), {
     card: 'generic',
     title: 'GLM Coding Plan · usage',
     kind: 'read',
-    rawInput: { provider: 'glm', refresh: true, days: 7 },
+    rawInput: { provider: 'zai-coding-cn', refresh: true, days: 7 },
   });
   // An unknown id can reach presentation before execution rejects it; the card
   // must not print `undefined`.
@@ -539,12 +539,12 @@ test('the tool and the panel share one snapshot cache', async () => {
   const { PROVIDERS } = await import('../src/host/providers/index.js');
   let reads = 0;
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'Stub GLM',
     credentialRefs: [],
     async read({ now }) {
       reads += 1;
-      return makeProvider({ id: 'glm', label: 'Stub GLM', status: 'ok', fetchedAt: now() });
+      return makeProvider({ id: 'zai-coding-cn', label: 'Stub GLM', status: 'ok', fetchedAt: now() });
     },
   };
   assert.ok(Array.isArray(PROVIDERS), 'the registry is the module-level list the service reads');
@@ -554,18 +554,18 @@ test('the tool and the panel share one snapshot cache', async () => {
     const service = new SnapshotService({ getSecret: async () => undefined, ttlMs: 60_000, now: () => clock });
     const tool = createUsageQueryTool({ snapshots: service, now: () => clock });
 
-    const first = await tool.execute({ provider: 'glm' });
+    const first = await tool.execute({ provider: 'zai-coding-cn' });
     assert.equal(reads, 1);
     assert.equal(first.providers[0].status, 'ok');
 
     clock += 30_000;
-    await tool.execute({ provider: 'glm' });
+    await tool.execute({ provider: 'zai-coding-cn' });
     assert.equal(reads, 1, 'inside the ttl the tool is served from the shared cache');
 
-    await service.getProvider('glm');
+    await service.getProvider('zai-coding-cn');
     assert.equal(reads, 1, "the panel's read sees the same cached row");
 
-    await tool.execute({ provider: 'glm', refresh: true });
+    await tool.execute({ provider: 'zai-coding-cn', refresh: true });
     assert.equal(reads, 2, 'refresh really goes upstream');
   });
 });

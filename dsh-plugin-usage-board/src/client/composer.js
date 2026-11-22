@@ -128,6 +128,12 @@ const COMPOSER_SLOT_ORDER = 100;
 /**
  * DSH provider-route id -> usage-board provider id. No name heuristics.
  *
+ * The two id spaces are now the same spelling (`deepseek-account`,
+ * `zai-coding-cn`, `kimi-coding`, `opencode-go`), so this table only carries
+ * the aliases that still collapse onto one row: the API-key DeepSeek route and
+ * the international GLM route. Keep it explicit anyway — a future route must
+ * not inherit a row just because its id happens to look like one.
+ *
  * `openai-codex` is deliberately absent: Codex Connect already injects its own
  * `conversation.input.right` quota indicator for every GPT model, with the same
  * 5-hour/weekly windows plus its Fast Mode control. Mapping that route here
@@ -135,11 +141,11 @@ const COMPOSER_SLOT_ORDER = 100;
  * `usage_query` tool still cover OpenAI Codex; only this strip stays out.
  */
 const USAGE_PROVIDER_BY_ROUTE = {
-  "deepseek-account": "deepseek",
-  "deepseek-official": "deepseek",
-  "kimi-coding": "kimi",
-  "zai": "glm",
-  "zai-coding-cn": "glm",
+  "deepseek-account": "deepseek-account",
+  "deepseek-official": "deepseek-account",
+  "kimi-coding": "kimi-coding",
+  "zai": "zai-coding-cn",
+  "zai-coding-cn": "zai-coding-cn",
   "opencode-go": "opencode-go",
 };
 

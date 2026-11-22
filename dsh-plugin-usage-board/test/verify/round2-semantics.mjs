@@ -189,10 +189,10 @@ async function mergedSeries() {
   const previousEnvelope = monthEnvelope(now.previous.year, now.previous.month);
   const expected = expectedSeries([previousEnvelope, currentEnvelope], now.date, 30);
 
-  const { body } = await scenario(planFor({ current: { body: currentEnvelope }, previous: { body: previousEnvelope } }), async ({ server }) => readProviderRoute(server, 'deepseek'));
+  const { body } = await scenario(planFor({ current: { body: currentEnvelope }, previous: { body: previousEnvelope } }), async ({ server }) => readProviderRoute(server, 'deepseek-account'));
   const row = body?.providers?.[0];
   const series = row?.meta?.dailyUsage;
-  check('R1.1', 'GET /api/provider?id=deepseek -> 200 envelope, row ok', body?.ok === true && row?.status === 'ok', JSON.stringify({ ok: body?.ok, status: row?.status, message: row?.message }));
+  check('R1.1', 'GET /api/provider?id=deepseek-account -> 200 envelope, row ok', body?.ok === true && row?.status === 'ok', JSON.stringify({ ok: body?.ok, status: row?.status, message: row?.message }));
   checkEqual('R1.2', 'the series is capped at exactly 30 points', series?.points?.length, 30);
   check('R1.3', 'the cap fits under the protocol maximum', series.points.length <= MAX_DAILY_USAGE_DAYS, `points=${series.points.length}, MAX_DAILY_USAGE_DAYS=${MAX_DAILY_USAGE_DAYS}`);
   checkEqual('R1.4', 'series.days equals the shipped point count', series?.days, series.points.length);
@@ -216,7 +216,7 @@ async function mergedSeries() {
   previousForDedupe.data.biz_data[0].days.push({ date: now.date, data: [{ usage: [{ amount: '99.99' }] }] });
   currentForDedupe.data.biz_data[0].days = currentForDedupe.data.biz_data[0].days.map((day) => (day.date === now.date ? { date: day.date, data: [{ usage: [{ amount: '7.77' }] }] } : day));
   const dedupeExpected = expectedSeries([previousForDedupe, currentForDedupe], now.date, 30);
-  const dedupe = await scenario(planFor({ current: { body: currentForDedupe }, previous: { body: previousForDedupe } }), async ({ server }) => readProviderRoute(server, 'deepseek'));
+  const dedupe = await scenario(planFor({ current: { body: currentForDedupe }, previous: { body: previousForDedupe } }), async ({ server }) => readProviderRoute(server, 'deepseek-account'));
   const dedupeSeries = dedupe.body?.providers?.[0]?.meta?.dailyUsage;
   check('R1.13', 'a date present in both months resolves to the current month (newer wins)', dedupeSeries?.points?.at(-1)?.date === now.date && dedupeSeries.points.at(-1).cost === 7.77, JSON.stringify(dedupeSeries?.points?.at(-1)));
   checkEqual('R1.14', 'the deduped series still matches the independent recomputation', dedupeSeries.points.map((point) => ({ date: point.date, cost: point.cost })), dedupeExpected);
@@ -224,7 +224,7 @@ async function mergedSeries() {
 
   // ---- both `/usage/cost` months are requested with month/year query params.
   const calls = await scenario(planFor(), async ({ server, fake }) => {
-    await readProviderRoute(server, 'deepseek');
+    await readProviderRoute(server, 'deepseek-account');
     return fake.calls.map((call) => call.url);
   });
   checkEqual('R1.16', 'exactly one cost call per month, with the Beijing month/year query', calls.filter((url) => url.startsWith(DS_COST_PREFIX)).sort(), [now.costPrevious, now.costCurrent].sort());
@@ -238,7 +238,7 @@ async function fallbacks() {
   const now = beijingNow();
 
   const currentOnlyExpected = expectedSeries([monthEnvelope(now.year, now.month, now.day)], now.date, 30);
-  const previousDown = await scenario(planFor({ previous: { status: 500, body: { error: 'previous month down' } } }), async ({ server }) => readProviderRoute(server, 'deepseek'));
+  const previousDown = await scenario(planFor({ previous: { status: 500, body: { error: 'previous month down' } } }), async ({ server }) => readProviderRoute(server, 'deepseek-account'));
   const previousDownRow = previousDown.body?.providers?.[0];
   const previousDownSeries = previousDownRow?.meta?.dailyUsage;
   check('R2.1', 'previous-month failure -> HTTP 200, row still ok', previousDown.response.status === 200 && previousDown.body?.ok === true && previousDownRow?.status === 'ok', `HTTP ${previousDown.response.status}, status=${previousDownRow?.status}`);
@@ -246,19 +246,19 @@ async function fallbacks() {
   check('R2.3', 'previous-month failure is not surfaced as a history error', previousDownRow?.meta?.dailyUsageError === undefined, `dailyUsageError=${previousDownRow?.meta?.dailyUsageError}`);
   check('R2.4', 'the fallback series still ends today', previousDownSeries?.points?.at(-1)?.date === now.date, `last=${previousDownSeries?.points?.at(-1)?.date}`);
 
-  const currentDown = await scenario(planFor({ current: { status: 500, body: { error: 'current month down' } } }), async ({ server }) => readProviderRoute(server, 'deepseek'));
+  const currentDown = await scenario(planFor({ current: { status: 500, body: { error: 'current month down' } } }), async ({ server }) => readProviderRoute(server, 'deepseek-account'));
   const currentDownRow = currentDown.body?.providers?.[0];
   check('R2.5', 'current-month failure -> HTTP 200, row still ok', currentDown.response.status === 200 && currentDown.body?.ok === true && currentDownRow?.status === 'ok', `HTTP ${currentDown.response.status}, status=${currentDownRow?.status}`);
   check('R2.6', 'current-month failure -> meta.dailyUsageError, no fabricated series', typeof currentDownRow?.meta?.dailyUsageError === 'string' && currentDownRow?.meta?.dailyUsage === undefined, JSON.stringify(currentDownRow?.meta));
 
-  const bothDown = await scenario(planFor({ current: { status: 500, body: {} }, previous: { status: 500, body: {} } }), async ({ server }) => readProviderRoute(server, 'deepseek'));
+  const bothDown = await scenario(planFor({ current: { status: 500, body: {} }, previous: { status: 500, body: {} } }), async ({ server }) => readProviderRoute(server, 'deepseek-account'));
   const bothDownRow = bothDown.body?.providers?.[0];
   check('R2.7', 'both months failing -> HTTP 200, row still ok', bothDown.response.status === 200 && bothDown.body?.ok === true && bothDownRow?.status === 'ok', `HTTP ${bothDown.response.status}, status=${bothDownRow?.status}`);
   check('R2.8', 'both months failing -> dailyUsageError and no series', typeof bothDownRow?.meta?.dailyUsageError === 'string' && bothDownRow?.meta?.dailyUsage === undefined, JSON.stringify(bothDownRow?.meta));
 
   const unauthorized = await scenario(
     (url) => (url === now.costCurrent ? { status: 401, body: { code: 40003 } } : planFor()(url)),
-    async ({ server }) => readProviderRoute(server, 'deepseek'),
+    async ({ server }) => readProviderRoute(server, 'deepseek-account'),
   );
   check('R2.9', 'a rejected current-month cost read still leaves the balance row ok (history is best-effort)', unauthorized.body?.providers?.[0]?.status === 'ok' && typeof unauthorized.body?.providers?.[0]?.meta?.dailyUsageError === 'string', JSON.stringify(unauthorized.body?.providers?.[0]?.meta));
 }
@@ -270,10 +270,10 @@ async function decoupling() {
   const slowCosts = planFor({ costDelayMs: 900 });
   const outcome = await scenario(slowCosts, async ({ server }) => {
     const deepseekStart = Date.now();
-    const deepseekPromise = readProviderRoute(server, 'deepseek');
+    const deepseekPromise = readProviderRoute(server, 'deepseek-account');
     await new Promise((resolve) => setTimeout(resolve, 150));
     const kimiStart = Date.now();
-    const kimi = await readProviderRoute(server, 'kimi');
+    const kimi = await readProviderRoute(server, 'kimi-coding');
     const kimiMs = Date.now() - kimiStart;
     const deepseek = await deepseekPromise;
     return { kimiMs, kimi, deepseek, deepseekMs: Date.now() - deepseekStart };
@@ -287,7 +287,7 @@ async function decoupling() {
   const hang = planFor({ costHang: true });
   const deadline = await scenario(hang, async ({ server, fake }) => {
     const started = Date.now();
-    const response = await readProviderRoute(server, 'deepseek');
+    const response = await readProviderRoute(server, 'deepseek-account');
     return { elapsed: Date.now() - started, row: response.body?.providers?.[0], aborted: fake.state.aborted };
   });
   check('R3.3', 'a permanently hanging cost read settles at the 12 s deadline, not 24 s', deadline.elapsed >= 11_000 && deadline.elapsed < 15_000, `${deadline.elapsed} ms`);
@@ -298,7 +298,7 @@ async function decoupling() {
   // never start, because the adapter needs the balance path first).
   const summaryHang = await scenario(planFor({ summaryDelayMs: 1 }), async ({ server, fake }) => {
     fake.calls.length = 0;
-    return readProviderRoute(server, 'deepseek');
+    return readProviderRoute(server, 'deepseek-account');
   });
   check('R3.6', 'the normal path still completes (no regression to the healthy read)', summaryHang.body?.providers?.[0]?.status === 'ok', JSON.stringify({ status: summaryHang.body?.providers?.[0]?.status }));
 }

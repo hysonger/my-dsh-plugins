@@ -43,7 +43,7 @@ import { SnapshotService } from '../src/host/snapshot.js';
 import { TOOL_NAME, createUsageQueryTool } from '../src/host/tool.js';
 
 /** Plugin version reported by `/usage-board/api/health`. */
-export const PLUGIN_VERSION = '0.8.0';
+export const PLUGIN_VERSION = '0.9.0';
 
 /**
  * Normalize the plugin's configuration.

@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-usage-board",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "DSH usage board: DeepSeek (balance, spend trend, peak/off-peak billing reminder), GLM Coding Plan, Kimi Code, OpenCode Go and OpenAI Codex (ChatGPT subscription 5-hour/weekly quota) in one sidebar panel, a selected-provider quota strip with ring popover before the model selector, plus a usage_query tool the model can call",
   "type": "module",

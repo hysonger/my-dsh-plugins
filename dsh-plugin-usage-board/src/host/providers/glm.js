@@ -21,7 +21,7 @@
  * judged from the body as well as the HTTP status.
  *
  * `unit` 3 is the 5-hour rolling window, `unit` 6 the weekly window; any other
- * unit is still emitted (as `glm.unit.<n>`) rather than dropped, because a new
+ * unit is still emitted (as `zai-coding-cn.unit.<n>`) rather than dropped, because a new
  * Zhipu window type appearing must not silently hide quota.
  *
  * @module dsh-plugin-usage-board/host/providers/glm
@@ -42,7 +42,7 @@ import {
 } from './common.js';
 
 /** Provider id, a `PROVIDER_IDS` member. */
-const ID = 'glm';
+const ID = 'zai-coding-cn';
 
 /** Display name. */
 const LABEL = 'GLM Coding Plan';
@@ -65,8 +65,8 @@ const SUBSCRIPTION_URL = 'https://api.z.ai/api/biz/subscription/list';
 
 /** Zhipu `unit` code -> normalized window id. */
 const UNIT_WINDOW_IDS = new Map([
-  [3, 'glm.5h'],
-  [6, 'glm.weekly'],
+  [3, `${ID}.5h`],
+  [6, `${ID}.weekly`],
 ]);
 
 /**
@@ -76,8 +76,8 @@ const UNIT_WINDOW_IDS = new Map([
  * order regardless of the order the API lists them in.
  */
 const WINDOW_RANK = new Map([
-  ['glm.5h', 0],
-  ['glm.weekly', 1],
+  [`${ID}.5h`, 0],
+  [`${ID}.weekly`, 1],
 ]);
 
 /** Body codes that mean "the credential is not valid here". */
@@ -164,7 +164,7 @@ function parseQuota(json, rawBody) {
  */
 function windowFromLimit(limit) {
   const unit = numberOrNull(limit?.unit);
-  const id = (unit !== null ? UNIT_WINDOW_IDS.get(unit) : undefined) ?? `glm.unit.${unit ?? 'unknown'}`;
+  const id = (unit !== null ? UNIT_WINDOW_IDS.get(unit) : undefined) ?? `${ID}.unit.${unit ?? 'unknown'}`;
   const triple = completeTriple({
     limit: numberOrNull(limit?.usage),
     used: numberOrNull(limit?.currentValue),

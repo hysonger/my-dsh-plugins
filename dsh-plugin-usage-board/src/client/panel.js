@@ -46,9 +46,9 @@ const DEEPSEEK_CASH_URL = ROUTE_PREFIX + "/deepseek_cash.png";
  * adapters' LABEL constants.
  */
 const PROVIDER_LABELS = {
-  deepseek: "DeepSeek",
-  glm: "GLM Coding Plan",
-  kimi: "Kimi Code",
+  "deepseek-account": "DeepSeek",
+  "zai-coding-cn": "GLM Coding Plan",
+  "kimi-coding": "Kimi Code",
   "opencode-go": "OpenCode Go",
   "openai-codex": "OpenAI Codex",
 };
@@ -132,9 +132,9 @@ const STATUS_TONES = {
 
 /** Provider unit codes whose windows get a generic label when labelKey is unknown. */
 const UNIT_LABEL_KEYS = {
-  "3": "unit.glm.5h",
-  "5": "unit.glm.5h",
-  "6": "unit.glm.weekly",
+  "3": "unit.zai-coding-cn.5h",
+  "5": "unit.zai-coding-cn.5h",
+  "6": "unit.zai-coding-cn.weekly",
   weekly: "unit.weekly",
   monthly: "unit.monthly",
   hourly: "unit.hourly",
@@ -200,17 +200,17 @@ const zh = {
   "message.noHost": "\u6ca1\u6709\u53ef\u7528\u7684\u4e0a\u6e38\u5730\u5740\u3002",
   "message.codexReauth": "OpenAI Codex 的登录已过期或被拒绝；请在 Codex Connect 中续期（打开其账户页或使用一次 Codex 模型）后重试。",
   "message.codexAuthFile": "Codex Connect 的授权文件不可读、权限过宽或格式不受支持。",
-  "unit.glm.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
-  "unit.glm.weekly": "\u6bcf\u5468\u7a97\u53e3",
+  "unit.zai-coding-cn.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
+  "unit.zai-coding-cn.weekly": "\u6bcf\u5468\u7a97\u53e3",
   "unit.hourly": "\u6bcf\u5c0f\u65f6\u7a97\u53e3",
   "unit.weekly": "\u6bcf\u5468\u7a97\u53e3",
   "unit.monthly": "\u6bcf\u6708\u7a97\u53e3",
-  "glm.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
-  "glm.weekly": "\u6bcf\u5468\u7a97\u53e3",
-  "glm.monthly": "\u6bcf\u6708\u7a97\u53e3",
-  "kimi.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
-  "kimi.weekly": "\u6bcf\u5468\u7a97\u53e3",
-  "kimi.monthly": "\u6bcf\u6708\u7a97\u53e3",
+  "zai-coding-cn.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
+  "zai-coding-cn.weekly": "\u6bcf\u5468\u7a97\u53e3",
+  "zai-coding-cn.monthly": "\u6bcf\u6708\u7a97\u53e3",
+  "kimi-coding.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
+  "kimi-coding.weekly": "\u6bcf\u5468\u7a97\u53e3",
+  "kimi-coding.monthly": "\u6bcf\u6708\u7a97\u53e3",
   "opencode-go.5h": "5 \u5c0f\u65f6\u7a97\u53e3",
   "opencode-go.weekly": "\u6bcf\u5468\u7a97\u53e3",
   "opencode-go.monthly": "\u6bcf\u6708\u7a97\u53e3",
@@ -220,7 +220,7 @@ const zh = {
   "openai-codex.daily": "每日窗口",
   "openai-codex.monthly": "每月窗口",
   "openai-codex.window": "用量窗口",
-  "deepseek.balance": "\u4f59\u989d",
+  "deepseek-account.balance": "\u4f59\u989d",
   // Spend history, never allowance: the week/month labels are window totals of
   // money already spent, not a quota and not something that "remains".
   "daily.week": "\u8fd1\u4e00\u5468",
@@ -315,17 +315,17 @@ const en = {
   "message.noHost": "No upstream address is available.",
   "message.codexReauth": "The OpenAI Codex session expired or was rejected. Renew it in Codex Connect (open its account page or use a Codex model) and try again.",
   "message.codexAuthFile": "The Codex Connect credential file is unreadable, readable by other users, or in an unsupported format.",
-  "unit.glm.5h": "5-hour window",
-  "unit.glm.weekly": "Weekly window",
+  "unit.zai-coding-cn.5h": "5-hour window",
+  "unit.zai-coding-cn.weekly": "Weekly window",
   "unit.hourly": "Hourly window",
   "unit.weekly": "Weekly window",
   "unit.monthly": "Monthly window",
-  "glm.5h": "5-hour window",
-  "glm.weekly": "Weekly window",
-  "glm.monthly": "Monthly window",
-  "kimi.5h": "5-hour window",
-  "kimi.weekly": "Weekly window",
-  "kimi.monthly": "Monthly window",
+  "zai-coding-cn.5h": "5-hour window",
+  "zai-coding-cn.weekly": "Weekly window",
+  "zai-coding-cn.monthly": "Monthly window",
+  "kimi-coding.5h": "5-hour window",
+  "kimi-coding.weekly": "Weekly window",
+  "kimi-coding.monthly": "Monthly window",
   "opencode-go.5h": "5-hour window",
   "opencode-go.weekly": "Weekly window",
   "opencode-go.monthly": "Monthly window",
@@ -335,7 +335,7 @@ const en = {
   "openai-codex.daily": "Daily window",
   "openai-codex.monthly": "Monthly window",
   "openai-codex.window": "Usage window",
-  "deepseek.balance": "Balance",
+  "deepseek-account.balance": "Balance",
   "daily.week": "Last 7 days",
   "daily.month": "Last 30 days",
   "daily.range": "{from} \u2192 {to}",
@@ -528,7 +528,7 @@ function pad2(value) {
 /**
  * Whether a window is one of the providers' five-hour rolling quota windows.
  *
- * The adapters give those windows stable ids (`glm.5h`, `kimi.5h`,
+ * The adapters give those windows stable ids (`zai-coding-cn.5h`, `kimi-coding.5h`,
  * `opencode-go.5h`), which is the primary signal. `unit` is the provider's own
  * code (GLM `3`, Kimi's / OpenCode Go's textual `5h`); it is only a fallback for
  * a row shaped by an older host.
@@ -538,7 +538,7 @@ function pad2(value) {
 function isFiveHourWindow(window) {
   if (window === null || typeof window !== "object") return false;
   const id = strOrNull(window.id);
-  if (id === "glm.5h" || id === "kimi.5h" || id === "opencode-go.5h" || id === "openai-codex.5h") return true;
+  if (id === "zai-coding-cn.5h" || id === "kimi-coding.5h" || id === "opencode-go.5h" || id === "openai-codex.5h") return true;
   const unit = strOrNull(window.unit === null || window.unit === undefined ? null : String(window.unit));
   if (unit === null) return false;
   return unit === "3" || unit.toLowerCase() === "5h";
@@ -1420,7 +1420,7 @@ function pricingCalendarCaveat(t, pricing, nowMs) {
  * @returns {unknown}
  */
 function providerPricing(provider) {
-  if (provider.id !== "deepseek") return null;
+  if (provider.id !== "deepseek-account") return null;
   const meta = provider.meta;
   if (meta === null || typeof meta !== "object" || Array.isArray(meta)) return null;
   return meta.pricing === undefined ? null : meta.pricing;

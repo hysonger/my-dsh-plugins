@@ -172,6 +172,8 @@ export function createUsageQueryTool({ snapshots, now = () => Date.now() }) {
       "Report the user's current usage, remaining quota and balances for their metered AI services. " +
       'Returns one row per service with status, plan, quota windows (used, limit, remaining, percent, reset time) ' +
       'and balances, plus DeepSeek\'s recent daily spend when requested. ' +
+      'Row ids are DSH provider-route ids, which is what `subagent` expects, but a row here is no proof that the ' +
+      'session may dispatch to that provider: confirm with `list_subagent_models` first. ' +
       'Use when the user asks how much quota or balance is left.',
     parameters: {
       type: 'object',
@@ -180,7 +182,10 @@ export function createUsageQueryTool({ snapshots, now = () => Date.now() }) {
         provider: {
           type: 'string',
           enum: [...PROVIDER_IDS],
-          description: 'Service to report; omit to report every service.',
+          description:
+            'Service to report; omit to report every service. The id is the DSH provider-route id ' +
+            '(same spelling as `subagent`), but reporting usage does not make it a usable child provider — ' +
+            'check `list_subagent_models` before dispatching to it.',
         },
         refresh: {
           type: 'boolean',
@@ -462,8 +467,8 @@ function pricingPhase(value) {
 /**
  * Human label for a window id.
  *
- * The adapters give windows stable ids (`glm.5h`, `kimi.weekly`,
- * `opencode-go.monthly`, `kimi.3d`); deriving the label here keeps the host
+ * The adapters give windows stable ids (`zai-coding-cn.5h`, `kimi-coding.weekly`,
+ * `opencode-go.monthly`, `kimi-coding.3d`); deriving the label here keeps the host
  * free of the client's locale dictionary while still saying something a model
  * can print. An unrecognized id is returned verbatim rather than guessed.
  *

@@ -23,7 +23,7 @@ import { registerRoutes } from '../src/host/routes.js';
 import { makeProvider, makeSnapshot } from '../src/shared/protocol.js';
 
 /** Every provider id the stub service knows, in display order. */
-const IDS = ['deepseek', 'glm', 'kimi', 'opencode-go', 'openai-codex'];
+const IDS = ['deepseek-account', 'zai-coding-cn', 'kimi-coding', 'opencode-go', 'openai-codex'];
 
 /** An aggregate envelope the stub service serves. */
 const AGGREGATE = makeSnapshot({
@@ -61,9 +61,9 @@ function makeSnapshots() {
     providerStates: () =>
       IDS.map((id) => ({
         id,
-        status: id === 'glm' ? 'stale' : 'fresh',
-        fetchedAt: id === 'glm' ? null : 1_000,
-        expiresAt: id === 'glm' ? null : 61_000,
+        status: id === 'zai-coding-cn' ? 'stale' : 'fresh',
+        fetchedAt: id === 'zai-coding-cn' ? null : 1_000,
+        expiresAt: id === 'zai-coding-cn' ? null : 61_000,
         refreshing: false,
       })),
     async get(options = {}) {
@@ -183,12 +183,12 @@ async function request(url, options = {}) {
 test('GET /api/provider?id=… serves exactly that provider', async () => {
   const server = await startServer();
   try {
-    const response = await request(`${server.url}/usage-board/api/provider?id=glm`);
+    const response = await request(`${server.url}/usage-board/api/provider?id=zai-coding-cn`);
     assert.equal(response.status, 200);
     assert.equal(response.json.providers.length, 1);
-    assert.equal(response.json.providers[0].id, 'glm');
-    assert.equal(response.json.protocolVersion, 1);
-    assert.deepEqual(server.snapshots.calls, [{ kind: 'getProvider', id: 'glm', force: false }]);
+    assert.equal(response.json.providers[0].id, 'zai-coding-cn');
+    assert.equal(response.json.protocolVersion, 2);
+    assert.deepEqual(server.snapshots.calls, [{ kind: 'getProvider', id: 'zai-coding-cn', force: false }]);
   } finally {
     await server.close();
   }
@@ -197,10 +197,10 @@ test('GET /api/provider?id=… serves exactly that provider', async () => {
 test('POST /api/provider?id=… forces that one provider and waits for it', async () => {
   const server = await startServer();
   try {
-    const response = await request(`${server.url}/usage-board/api/provider?id=deepseek`, { method: 'POST' });
+    const response = await request(`${server.url}/usage-board/api/provider?id=deepseek-account`, { method: 'POST' });
     assert.equal(response.status, 200);
-    assert.equal(response.json.providers[0].id, 'deepseek');
-    assert.deepEqual(server.snapshots.calls, [{ kind: 'getProvider', id: 'deepseek', force: true }]);
+    assert.equal(response.json.providers[0].id, 'deepseek-account');
+    assert.deepEqual(server.snapshots.calls, [{ kind: 'getProvider', id: 'deepseek-account', force: true }]);
   } finally {
     await server.close();
   }
@@ -209,9 +209,9 @@ test('POST /api/provider?id=… forces that one provider and waits for it', asyn
 test('the provider id is read from the query string, with other parameters ignored', async () => {
   const server = await startServer();
   try {
-    const response = await request(`${server.url}/usage-board/api/provider?from=panel&id=kimi`);
+    const response = await request(`${server.url}/usage-board/api/provider?from=panel&id=kimi-coding`);
     assert.equal(response.status, 200);
-    assert.equal(server.snapshots.calls[0].id, 'kimi');
+    assert.equal(server.snapshots.calls[0].id, 'kimi-coding');
   } finally {
     await server.close();
   }
@@ -238,7 +238,7 @@ test('an unknown provider id is a 400 that names the known providers', async () 
     assert.equal(response.status, 400);
     assert.equal(response.json.error.code, 'unknown-provider');
     assert.match(response.json.error.message, /openai/);
-    assert.match(response.json.error.message, /deepseek, glm, kimi, opencode-go/);
+    assert.match(response.json.error.message, /deepseek-account, zai-coding-cn, kimi-coding, opencode-go/);
     assert.deepEqual(server.snapshots.calls, []);
   } finally {
     await server.close();
@@ -248,7 +248,7 @@ test('an unknown provider id is a 400 that names the known providers', async () 
 test('an unsupported method on the provider route is a 405 with the allowed set', async () => {
   const server = await startServer();
   try {
-    const response = await request(`${server.url}/usage-board/api/provider?id=glm`, { method: 'PUT' });
+    const response = await request(`${server.url}/usage-board/api/provider?id=zai-coding-cn`, { method: 'PUT' });
     assert.equal(response.status, 405);
     assert.equal(response.headers.get('allow'), 'GET, HEAD, POST');
     assert.deepEqual(server.snapshots.calls, []);
@@ -260,10 +260,10 @@ test('an unsupported method on the provider route is a 405 with the allowed set'
 test('HEAD on the provider route runs the read but sends no body', async () => {
   const server = await startServer();
   try {
-    const response = await request(`${server.url}/usage-board/api/provider?id=glm`, { method: 'HEAD' });
+    const response = await request(`${server.url}/usage-board/api/provider?id=zai-coding-cn`, { method: 'HEAD' });
     assert.equal(response.status, 200);
     assert.equal(response.text, '');
-    assert.equal(server.snapshots.calls[0].id, 'glm');
+    assert.equal(server.snapshots.calls[0].id, 'zai-coding-cn');
   } finally {
     await server.close();
   }
@@ -276,7 +276,7 @@ test('a service-level failure on the provider route is a 500, not a fake provide
   };
   const server = await startServer({ snapshots });
   try {
-    const response = await request(`${server.url}/usage-board/api/provider?id=glm`);
+    const response = await request(`${server.url}/usage-board/api/provider?id=zai-coding-cn`);
     assert.equal(response.status, 500);
     assert.equal(response.json.error.code, 'provider-failed');
     assert.equal(server.logs.length, 1);
@@ -399,7 +399,7 @@ test('the standalone page is injected with the per-provider boot contract', asyn
 test('the per-provider route is loopback-only unless allowRemote is set', async () => {
   const blocked = await startServer({ spoofPeer: true });
   try {
-    const response = await request(`${blocked.url}/usage-board/api/provider?id=glm`, {
+    const response = await request(`${blocked.url}/usage-board/api/provider?id=zai-coding-cn`, {
       headers: { 'x-test-peer': '203.0.113.9' },
     });
     assert.equal(response.status, 403);
@@ -411,7 +411,7 @@ test('the per-provider route is loopback-only unless allowRemote is set', async 
 
   const open = await startServer({ spoofPeer: true, allowRemote: true });
   try {
-    const response = await request(`${open.url}/usage-board/api/provider?id=glm`, {
+    const response = await request(`${open.url}/usage-board/api/provider?id=zai-coding-cn`, {
       headers: { 'x-test-peer': '203.0.113.9' },
     });
     assert.equal(response.status, 200);

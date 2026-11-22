@@ -140,14 +140,14 @@
   const subtitleEl = document.getElementById('subtitle');
   const emptyEl = document.getElementById('empty');
   /** Provider display order when the served page carries no boot data. */
-  const DEFAULT_PROVIDER_IDS = ['deepseek', 'glm', 'kimi', 'opencode-go', 'openai-codex'];
+  const DEFAULT_PROVIDER_IDS = ['deepseek-account', 'zai-coding-cn', 'kimi-coding', 'opencode-go', 'openai-codex'];
   const DEFAULT_PROVIDER_PATH = '/usage-board/api/provider';
   const DEFAULT_PROVIDER_QUERY_PARAM = 'id';
   /** Card titles for a provider that failed before ever sending a row. */
   const PROVIDER_LABELS = {
-    deepseek: 'DeepSeek',
-    glm: 'GLM Coding Plan',
-    kimi: 'Kimi Code',
+    'deepseek-account': 'DeepSeek',
+    'zai-coding-cn': 'GLM Coding Plan',
+    'kimi-coding': 'Kimi Code',
     'opencode-go': 'OpenCode Go',
     'openai-codex': 'OpenAI Codex',
   };
@@ -221,11 +221,11 @@
   }
 
   const LABELS = {
-    'glm.5h': '5 小时窗口',
-    'glm.weekly': '每周窗口',
-    'kimi.5h': '5 小时窗口',
-    'kimi.weekly': '每周窗口',
-    'kimi.monthly': '每月窗口',
+    'zai-coding-cn.5h': '5 小时窗口',
+    'zai-coding-cn.weekly': '每周窗口',
+    'kimi-coding.5h': '5 小时窗口',
+    'kimi-coding.weekly': '每周窗口',
+    'kimi-coding.monthly': '每月窗口',
     'opencode-go.5h': '5 小时窗口',
     'opencode-go.weekly': '每周窗口',
     'opencode-go.monthly': '每月窗口',
@@ -235,7 +235,7 @@
     'openai-codex.daily': '每日窗口',
     'openai-codex.monthly': '每月窗口',
     'openai-codex.window': '用量窗口',
-    'deepseek.balance': '余额',
+    'deepseek-account.balance': '余额',
   };
   const STATUS_TEXT = {
     ok: '正常',
@@ -473,7 +473,7 @@
    */
   function isFiveHourWindow(win) {
     if (!win || typeof win !== 'object') return false;
-    if (win.id === 'glm.5h' || win.id === 'kimi.5h' || win.id === 'opencode-go.5h' || win.id === 'openai-codex.5h') return true;
+    if (win.id === 'zai-coding-cn.5h' || win.id === 'kimi-coding.5h' || win.id === 'opencode-go.5h' || win.id === 'openai-codex.5h') return true;
     const unit = win.unit === null || win.unit === undefined ? '' : String(win.unit);
     return unit === '3' || unit.toLowerCase() === '5h';
   }
@@ -617,7 +617,7 @@
     if (row.plan) node.appendChild(el('p', { class: 'plan', text: '套餐：' + row.plan }));
     // DeepSeek's billing phase describes the list price, not this account, so
     // the reminder stays on the card even when the row itself failed.
-    if (row.id === 'deepseek' && row.meta) {
+    if (row.id === 'deepseek-account' && row.meta) {
       const badge = pricingBadge(row.meta.pricing, row.id);
       if (badge) node.appendChild(badge);
     }

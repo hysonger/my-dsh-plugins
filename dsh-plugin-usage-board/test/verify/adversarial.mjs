@@ -186,21 +186,21 @@ async function c1() {
 
   check('C1.0', 'envelope is still HTTP 200 (provider failure is not a transport failure)', http === 200, `HTTP ${http}`);
   checkEqual('C1.1', 'ok is false because two providers are unconfigured', envelope.ok, false);
-  checkEqual('C1.2', 'one row per provider, in deepseek/glm/kimi order', rows.map((row) => row.id), ['deepseek', 'glm', 'kimi']);
-  checkEqual('C1.3', 'DeepSeek (configured) stays ok', rowOf(envelope, 'deepseek').status, 'ok');
-  const glm = rowOf(envelope, 'glm');
-  const kimi = rowOf(envelope, 'kimi');
+  checkEqual('C1.2', 'one row per provider, in deepseek/glm/kimi order', rows.map((row) => row.id), ['deepseek-account', 'zai-coding-cn', 'kimi-coding']);
+  checkEqual('C1.3', 'DeepSeek (configured) stays ok', rowOf(envelope, 'deepseek-account').status, 'ok');
+  const glm = rowOf(envelope, 'zai-coding-cn');
+  const kimi = rowOf(envelope, 'kimi-coding');
   check('C1.4', 'GLM row is not-configured', glm.status === 'not-configured', brief(glm));
   check('C1.5', 'GLM message names ZAI_CODING_CN_API_KEY', typeof glm.message === 'string' && glm.message.includes('ZAI_CODING_CN_API_KEY'), glm.message);
   check('C1.6', 'Kimi row is not-configured', kimi.status === 'not-configured', brief(kimi));
   check('C1.7', 'Kimi message names KIMI_CODING_API_KEY', typeof kimi.message === 'string' && kimi.message.includes('KIMI_CODING_API_KEY'), kimi.message);
 
-  const ds = await direct('deepseek', { plan: healthyPlan, getSecret: async () => undefined });
+  const ds = await direct('deepseek-account', { plan: healthyPlan, getSecret: async () => undefined });
   check('C1.8', 'DeepSeek with no grant is not-configured', ds.row.status === 'not-configured', brief(ds.row));
   check('C1.9', 'DeepSeek message says what to do (sign in / DEEPSEEK_PLATFORM_TOKEN)', ds.row.message.includes('DEEPSEEK_PLATFORM_TOKEN'), ds.row.message);
   check('C1.10', 'an unconfigured provider makes no upstream call at all', ds.calls.length === 0, `${ds.calls.length} calls`);
 
-  const glmDirect = await direct('glm', { plan: healthyPlan, getSecret: async () => undefined });
+  const glmDirect = await direct('zai-coding-cn', { plan: healthyPlan, getSecret: async () => undefined });
   check('C1.11', 'GLM not-configured makes no upstream call', glmDirect.calls.length === 0, `${glmDirect.calls.length} calls`);
 }
 
@@ -209,13 +209,13 @@ async function c1() {
 async function c2() {
   console.log('\n== C2 invalid credential hidden behind HTTP 200 business codes ==');
 
-  const ds = await direct('deepseek', {
+  const ds = await direct('deepseek-account', {
     plan: { [DS_SUMMARY]: { status: 200, body: { code: 40003, msg: 'Authorization failed' } } },
   });
   check('C2.1', 'DeepSeek HTTP 200 + code 40003 -> unauthorized (status-only check would say ok)', ds.row.status === 'unauthorized', brief(ds.row));
   check('C2.2', 'DeepSeek code is surfaced verbatim', ds.row.code === 'code 40003', `code=${ds.row.code}`);
 
-  const glm = await direct('glm', {
+  const glm = await direct('zai-coding-cn', {
     plan: { [GLM_CN]: { status: 200, body: { code: 1000, msg: '身份验证失败。', success: false } }, [GLM_INTL]: { status: 200, body: { code: 1000, msg: '身份验证失败。', success: false } } },
   });
   check('C2.3', 'GLM HTTP 200 + success:false + code 1000 -> unauthorized', glm.row.status === 'unauthorized', brief(glm.row));
@@ -223,17 +223,17 @@ async function c2() {
   check('C2.5', 'GLM tried both regional hosts before giving up', glm.calls.length === 2, `${glm.calls.length} calls`);
 
   // A response that omits `success` but carries a non-200 code must not slip through.
-  const glmCodeOnly = await direct('glm', {
+  const glmCodeOnly = await direct('zai-coding-cn', {
     plan: { default: { status: 200, body: { code: 1002, msg: 'no success flag', data: { limits: GLM_OK.data.limits } } } },
   });
   check('C2.6', 'GLM non-200 code without a success flag -> upstream-error, never a fake ok row', glmCodeOnly.row.status === 'upstream-error', brief(glmCodeOnly.row));
 
-  const kimi = await direct('kimi', {
+  const kimi = await direct('kimi-coding', {
     plan: { default: { status: 200, body: { error: { type: 'invalid_api_key', message: 'bad key' } } } },
   });
   check('C2.7', 'Kimi HTTP 200 + error.type invalid_api_key -> unauthorized', kimi.row.status === 'unauthorized', brief(kimi.row));
 
-  const dsBiz = await direct('deepseek', {
+  const dsBiz = await direct('deepseek-account', {
     plan: { [DS_SUMMARY]: { status: 200, body: { code: 0, data: { biz_code: 40003 } } } },
   });
   check('C2.8', 'DeepSeek code:0 but biz_code 40003 -> unauthorized', dsBiz.row.status === 'unauthorized', brief(dsBiz.row));
@@ -252,7 +252,7 @@ async function c3() {
     { status: 404, expected: 'upstream-error' },
   ];
   for (const testCase of cases) {
-    for (const id of ['deepseek', 'glm', 'kimi']) {
+    for (const id of ['deepseek-account', 'zai-coding-cn', 'kimi-coding']) {
       const { row, calls } = await direct(id, { plan: { default: { status: testCase.status, body: { error: 'nope' } } } });
       check(
         `C3.${testCase.status}.${id}`,
@@ -264,12 +264,12 @@ async function c3() {
   }
 
   // Mixed regional outcomes must not mask the most specific diagnosis.
-  const mixed = await direct('glm', {
+  const mixed = await direct('zai-coding-cn', {
     plan: { [GLM_CN]: { status: 429, body: { error: 'slow down' } }, [GLM_INTL]: { status: 500, body: { error: 'boom' } } },
   });
   check('C3.mixed', 'GLM 429 (CN) + 500 (intl) reports rate-limited, not upstream-error', mixed.row.status === 'rate-limited', brief(mixed.row));
 
-  const netFirst = await direct('kimi', {
+  const netFirst = await direct('kimi-coding', {
     plan: { [KIMI_CN]: { status: 503, body: {} }, [KIMI_INTL]: { status: 403, body: {} } },
   });
   check('C3.intl-auth', 'Kimi 503 (CN) + 403 (intl) reports unauthorized (most specific wins)', netFirst.row.status === 'unauthorized', brief(netFirst.row));
@@ -279,20 +279,20 @@ async function c3() {
 
 async function c4() {
   console.log('\n== C4 malformed 2xx bodies -> invalid-response, rawSnippet, no throw ==');
-  for (const id of ['deepseek', 'glm', 'kimi']) {
+  for (const id of ['deepseek-account', 'zai-coding-cn', 'kimi-coding']) {
     const { row } = await direct(id, { plan: { default: { status: 200, body: { hello: 'world' } } } });
     check(`C4.json.${id}`, `${id}: 2xx {"hello":"world"} -> invalid-response`, row.status === 'invalid-response', brief(row));
     check(`C4.snippet.${id}`, `${id}: meta.rawSnippet carries the offending body`, typeof row.meta?.rawSnippet === 'string' && row.meta.rawSnippet.includes('hello'), `rawSnippet=${JSON.stringify(row.meta?.rawSnippet)}`);
   }
-  for (const id of ['deepseek', 'glm', 'kimi']) {
+  for (const id of ['deepseek-account', 'zai-coding-cn', 'kimi-coding']) {
     const { row } = await direct(id, { plan: { default: { status: 200, body: '<!doctype html><h1>gateway</h1>', contentType: 'text/html' } } });
     check(`C4.html.${id}`, `${id}: 2xx HTML body -> invalid-response/E_NOT_JSON`, row.status === 'invalid-response' && row.code === 'E_NOT_JSON', brief(row));
     check(`C4.htmlsnippet.${id}`, `${id}: HTML rawSnippet is populated and truncated`, typeof row.meta?.rawSnippet === 'string' && row.meta.rawSnippet.length > 0, `len=${row.meta?.rawSnippet?.length}`);
   }
-  const empty = await direct('glm', { plan: { default: { status: 200, body: '', contentType: 'application/json' } } });
+  const empty = await direct('zai-coding-cn', { plan: { default: { status: 200, body: '', contentType: 'application/json' } } });
   check('C4.empty', 'GLM 2xx empty body -> invalid-response', empty.row.status === 'invalid-response', brief(empty.row));
 
-  const huge = await direct('glm', { plan: { default: { status: 200, body: 'x'.repeat(200_000), contentType: 'text/plain' } } });
+  const huge = await direct('zai-coding-cn', { plan: { default: { status: 200, body: 'x'.repeat(200_000), contentType: 'text/plain' } } });
   check('C4.huge', 'GLM 200 KiB non-JSON body is truncated, not echoed whole', huge.row.status === 'invalid-response' && String(huge.row.meta?.rawSnippet ?? '').length <= 200, `rawSnippet len=${String(huge.row.meta?.rawSnippet ?? '').length}`);
 }
 
@@ -304,7 +304,7 @@ async function c5() {
   // (a) unresolvable host: real DNS resolution through the real fetch stack.
   const realFetch = globalThis.fetch;
   const rewriteHost = (url) => String(url).replace(/^https:\/\/platform\.deepseek\.com/, 'https://nxdomain-qa.invalid');
-  const adapter = providerById('deepseek');
+  const adapter = providerById('deepseek-account');
   const dnsRow = await adapter.read({
     getSecret: allSecrets,
     fetchJson: (url, opts = {}) => fetchJson(rewriteHost(url), { ...opts, fetchImpl: realFetch }),
@@ -314,7 +314,7 @@ async function c5() {
   check('C5.2', 'network-error carries the transport error name as code', typeof dnsRow.code === 'string' && dnsRow.code.length > 0, `code=${dnsRow.code}`);
 
   // (a2) the Kimi regional loop must also fail over on a transport error.
-  const kimiAdapter = providerById('kimi');
+  const kimiAdapter = providerById('kimi-coding');
   const kimiDnsRow = await kimiAdapter.read({
     getSecret: allSecrets,
     fetchJson: (url, opts = {}) => fetchJson(String(url).replace(/^https:\/\/api\.kimi\.(com|ai)/, 'https://nxdomain-qa.invalid'), { ...opts, fetchImpl: realFetch }),
@@ -327,7 +327,7 @@ async function c5() {
   const aborted = { value: 0 };
   const started = Date.now();
   const hangPlan = { default: { hang: true } };
-  const pending = direct('glm', { plan: hangPlan, signal: controller.signal, abortedCount: aborted });
+  const pending = direct('zai-coding-cn', { plan: hangPlan, signal: controller.signal, abortedCount: aborted });
   setTimeout(() => controller.abort(new DOMException('qa abort', 'AbortError')), 60);
   const abortedResult = await pending;
   const elapsed = Date.now() - started;
@@ -336,7 +336,7 @@ async function c5() {
 
   // (c) the 12s deadline is honored (shortened here via the host seam).
   const startedTimeout = Date.now();
-  const timeoutResult = await direct('kimi', { plan: hangPlan, timeoutMs: 300 });
+  const timeoutResult = await direct('kimi-coding', { plan: hangPlan, timeoutMs: 300 });
   const timeoutElapsed = Date.now() - startedTimeout;
   check('C5.5', 'a hanging upstream hits the deadline instead of hanging forever', timeoutElapsed < 2000 && timeoutResult.row.status === 'network-error', `${timeoutElapsed} ms / ${brief(timeoutResult.row)}`);
   check('C5.6', 'deadline failure is reported as TimeoutError', timeoutResult.row.code === 'TimeoutError', `code=${timeoutResult.row.code}`);
@@ -344,7 +344,7 @@ async function c5() {
   // (d) an already-aborted signal must not start a request.
   const pre = new AbortController();
   pre.abort();
-  const preResult = await direct('kimi', { plan: healthyPlan, signal: pre.signal });
+  const preResult = await direct('kimi-coding', { plan: healthyPlan, signal: pre.signal });
   check('C5.7', 'already-aborted signal -> network-error with zero upstream calls', preResult.row.status === 'network-error' && preResult.calls.length === 0, `${brief(preResult.row)}; ${preResult.calls.length} call(s)`);
 }
 
@@ -366,7 +366,7 @@ async function c6() {
   const envelope = tryJson(outcome.snapshot.text);
   check('C6.1', 'envelope is HTTP 200 even when every provider fails', outcome.snapshot.status === 200, `HTTP ${outcome.snapshot.status}`);
   check('C6.2', 'ok is false', envelope.ok === false, `ok=${envelope.ok}`);
-  checkEqual('C6.3', 'three rows, protocol order preserved', envelope.providers.map((row) => row.id), ['deepseek', 'glm', 'kimi']);
+  checkEqual('C6.3', 'three rows, protocol order preserved', envelope.providers.map((row) => row.id), ['deepseek-account', 'zai-coding-cn', 'kimi-coding']);
   check('C6.4', 'every row has a non-ok status', envelope.providers.every((row) => row.status !== 'ok'), envelope.providers.map((row) => `${row.id}:${row.status}`).join(', '));
   check('C6.5', 'every row carries a human-readable message', envelope.providers.every((row) => typeof row.message === 'string' && row.message.length > 0), 'all rows have a message');
   check('C6.6', 'rows keep their latency accounting', envelope.providers.every((row) => typeof row.latencyMs === 'number'), envelope.providers.map((row) => row.latencyMs).join(', '));
@@ -487,7 +487,7 @@ async function c9() {
 
 async function c0() {
   console.log('\n== C0 healthy path parses the documented shapes (fixture sanity) ==');
-  const ds = await direct('deepseek', { plan: healthyPlan });
+  const ds = await direct('deepseek-account', { plan: healthyPlan });
   check('C0.1', 'DeepSeek ok from the documented envelope', ds.row.status === 'ok', brief(ds.row));
   checkEqual('C0.2', 'DeepSeek wallet balance parsed from the money string', ds.row.balances[0]?.available, 33.65288794);
   checkEqual('C0.3', 'DeepSeek totalSpent parsed from total_costs', ds.row.balances[0]?.totalSpent, 12.34);
@@ -513,9 +513,9 @@ async function c0() {
   checkEqual('C0.8', 'DeepSeek makes exactly three upstream calls: summary + current-month cost + previous-month cost', ds.calls.length, 3);
   checkEqual('C0.8b', 'the two cost calls are the current and previous Beijing month', costUrls, expectedCostUrls);
 
-  const glm = await direct('glm', { plan: healthyPlan });
+  const glm = await direct('zai-coding-cn', { plan: healthyPlan });
   check('C0.9', 'GLM ok', glm.row.status === 'ok', brief(glm.row));
-  checkEqual('C0.10', 'GLM windows are ordered 5h then weekly', glm.row.windows.map((win) => win.id), ['glm.5h', 'glm.weekly']);
+  checkEqual('C0.10', 'GLM windows are ordered 5h then weekly', glm.row.windows.map((win) => win.id), ['zai-coding-cn.5h', 'zai-coding-cn.weekly']);
   checkEqual('C0.11', 'GLM plan comes from the subscription endpoint, not the bare level', glm.row.plan, 'GLM Coding Lite');
   checkEqual('C0.12', 'GLM meta.level keeps the raw level', glm.row.meta?.level, 'lite');
   checkEqual('C0.13', 'GLM meta.subscriptionStatus is surfaced', glm.row.meta?.subscriptionStatus, 'VALID');
@@ -523,9 +523,9 @@ async function c0() {
   const fiveHour = glm.row.windows[0];
   check('C0.15', 'GLM 5h limit/used/remaining triples are complete', fiveHour.limit === 2000 && fiveHour.used === 656 && fiveHour.remaining === 1343, JSON.stringify(fiveHour));
 
-  const kimi = await direct('kimi', { plan: healthyPlan });
+  const kimi = await direct('kimi-coding', { plan: healthyPlan });
   check('C0.16', 'Kimi ok', kimi.row.status === 'ok', brief(kimi.row));
-  checkEqual('C0.17', 'Kimi windows are 5h then weekly', kimi.row.windows.map((win) => win.id), ['kimi.5h', 'kimi.weekly']);
+  checkEqual('C0.17', 'Kimi windows are 5h then weekly', kimi.row.windows.map((win) => win.id), ['kimi-coding.5h', 'kimi-coding.weekly']);
   checkEqual('C0.18', 'Kimi 5h percent uses the precise ratio (35.7), not 36/100', kimi.row.windows[0].percent, 35.7);
   checkEqual('C0.19', 'Kimi has no balances and no account', [kimi.row.balances.length, kimi.row.account], [0, null]);
   checkEqual('C0.20', 'Kimi makes one call per fan-out (no identity request)', kimi.calls.length, 1);
@@ -547,14 +547,14 @@ async function c0() {
 
 async function c10() {
   console.log('\n== C10 a failing best-effort source must not degrade a good row ==');
-  const dsCostDown = await direct('deepseek', {
+  const dsCostDown = await direct('deepseek-account', {
     plan: (url) => (url.startsWith(DS_COST_PREFIX) ? { status: 500, body: { error: 'cost down' } } : healthyPlan(url)),
   });
   check('C10.1', 'DeepSeek stays ok when the spend-history call fails', dsCostDown.row.status === 'ok', brief(dsCostDown.row));
   check('C10.2', 'the failure is recorded as meta.dailyUsageError', typeof dsCostDown.row.meta?.dailyUsageError === 'string', `dailyUsageError=${dsCostDown.row.meta?.dailyUsageError}`);
   check('C10.3', 'no fabricated dailyUsage series', dsCostDown.row.meta?.dailyUsage === undefined, JSON.stringify(dsCostDown.row.meta));
 
-  const glmSubDown = await direct('glm', {
+  const glmSubDown = await direct('zai-coding-cn', {
     plan: (url) => (url === GLM_SUB ? { status: 500, body: { error: 'sub down' } } : healthyPlan(url)),
   });
   check('C10.4', 'GLM stays ok when the subscription call fails', glmSubDown.row.status === 'ok', brief(glmSubDown.row));
@@ -562,14 +562,14 @@ async function c10() {
   check('C10.6', 'the failure is recorded as meta.subscriptionError', typeof glmSubDown.row.meta?.subscriptionError === 'string', `subscriptionError=${glmSubDown.row.meta?.subscriptionError}`);
 
   const withSkKey = async (name) => (name === 'DEEPSEEK_API_KEY' ? 'qa-sk-key' : allSecrets(name));
-  const secondaryDown = await direct('deepseek', {
+  const secondaryDown = await direct('deepseek-account', {
     plan: (url) => (url === DS_API_BALANCE ? { status: 401, body: { error: 'bad sk key' } } : healthyPlan(url)),
     getSecret: withSkKey,
   });
   check('C10.7', 'DeepSeek stays ok when the optional sk- balance source is rejected', secondaryDown.row.status === 'ok', brief(secondaryDown.row));
   check('C10.8', 'the optional-source failure is recorded, not hidden', typeof secondaryDown.row.meta?.secondarySource === 'string', `secondarySource=${secondaryDown.row.meta?.secondarySource}`);
 
-  const bothSources = await direct('deepseek', {
+  const bothSources = await direct('deepseek-account', {
     plan: (url) => (url === DS_API_BALANCE ? { status: 200, body: { balance_infos: [{ currency: 'CNY', total_balance: '9.99', granted_balance: '1.00' }] } } : healthyPlan(url)),
     getSecret: withSkKey,
   });
@@ -588,13 +588,13 @@ async function c11() {
   });
   let calls = 0;
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'Slow stub',
     credentialRefs: [],
     async read() {
       calls += 1;
       await gate;
-      return { id: 'glm', label: 'Slow stub', status: 'ok' };
+      return { id: 'zai-coding-cn', label: 'Slow stub', status: 'ok' };
     },
   };
   const saved = PROVIDERS.slice();
@@ -687,18 +687,18 @@ async function c13() {
 
   // --- semantically correct key per failure mode, over HTTP ------------------
   const cases = [
-    ['glm not-configured', { plan: healthyPlan, getSecret: platformOnly }, 'glm', 'notConfigured'],
-    ['kimi not-configured', { plan: healthyPlan, getSecret: platformOnly }, 'kimi', 'notConfigured'],
-    ['deepseek not-configured', { plan: healthyPlan, getSecret: async () => undefined }, 'deepseek', 'notConfigured'],
-    ['glm unauthorized (body code 1000)', { plan: { default: { status: 200, body: { code: 1000, success: false } } } }, 'glm', 'authRejected'],
-    ['glm unauthorized (http 401)', { plan: { default: { status: 401, body: {} } } }, 'glm', 'authRejected'],
-    ['kimi unauthorized (http 401)', { plan: { default: { status: 401, body: {} } } }, 'kimi', 'authRejected'],
-    ['deepseek unauthorized (code 40003)', { plan: { [DS_SUMMARY]: { status: 200, body: { code: 40003 } } } }, 'deepseek', 'authRejected'],
-    ['glm rate-limited', { plan: { default: { status: 429, body: {} } } }, 'glm', 'rateLimited'],
-    ['kimi rate-limited', { plan: { default: { status: 429, body: {} } } }, 'kimi', 'rateLimited'],
-    ['kimi invalid-response (html)', { plan: { default: { status: 200, body: '<html>oops</html>', contentType: 'text/html' } } }, 'kimi', 'badResponse'],
-    ['kimi unreachable (transport throw)', { plan: {}, getSecret: allSecrets }, 'kimi', 'unreachable'],
-    ['deepseek unreachable (transport throw)', { plan: {}, getSecret: allSecrets }, 'deepseek', 'unreachable'],
+    ['glm not-configured', { plan: healthyPlan, getSecret: platformOnly }, 'zai-coding-cn', 'notConfigured'],
+    ['kimi not-configured', { plan: healthyPlan, getSecret: platformOnly }, 'kimi-coding', 'notConfigured'],
+    ['deepseek not-configured', { plan: healthyPlan, getSecret: async () => undefined }, 'deepseek-account', 'notConfigured'],
+    ['glm unauthorized (body code 1000)', { plan: { default: { status: 200, body: { code: 1000, success: false } } } }, 'zai-coding-cn', 'authRejected'],
+    ['glm unauthorized (http 401)', { plan: { default: { status: 401, body: {} } } }, 'zai-coding-cn', 'authRejected'],
+    ['kimi unauthorized (http 401)', { plan: { default: { status: 401, body: {} } } }, 'kimi-coding', 'authRejected'],
+    ['deepseek unauthorized (code 40003)', { plan: { [DS_SUMMARY]: { status: 200, body: { code: 40003 } } } }, 'deepseek-account', 'authRejected'],
+    ['glm rate-limited', { plan: { default: { status: 429, body: {} } } }, 'zai-coding-cn', 'rateLimited'],
+    ['kimi rate-limited', { plan: { default: { status: 429, body: {} } } }, 'kimi-coding', 'rateLimited'],
+    ['kimi invalid-response (html)', { plan: { default: { status: 200, body: '<html>oops</html>', contentType: 'text/html' } } }, 'kimi-coding', 'badResponse'],
+    ['kimi unreachable (transport throw)', { plan: {}, getSecret: allSecrets }, 'kimi-coding', 'unreachable'],
+    ['deepseek unreachable (transport throw)', { plan: {}, getSecret: allSecrets }, 'deepseek-account', 'unreachable'],
   ];
   const observed = {};
   for (const [label, options, id, expected] of cases) {
@@ -723,9 +723,9 @@ async function c13() {
   const noPlanRows = await httpRows({
     plan: { default: { status: 200, body: { code: 500, success: false, msg: '当前用户不存在coding plan' } } },
   });
-  const noPlanGlm = rowFrom(noPlanRows, 'glm');
+  const noPlanGlm = rowFrom(noPlanRows, 'zai-coding-cn');
   check('C13.http:glm no-subscription', 'GLM valid key without a plan -> noCodingPlan', noPlanGlm.messageKey === 'noCodingPlan', `status=${noPlanGlm.status}, messageKey=${JSON.stringify(noPlanGlm.messageKey)}, message=${JSON.stringify(noPlanGlm.message)}`);
-  const noPlanKimi = rowFrom(noPlanRows, 'kimi');
+  const noPlanKimi = rowFrom(noPlanRows, 'kimi-coding');
   check('C13.http:kimi no-subscription-benign', 'the same body for Kimi is not mislabelled as a plan problem', noPlanKimi.messageKey !== 'noCodingPlan', `kimi messageKey=${JSON.stringify(noPlanKimi.messageKey)}`);
 
   // --- the adapter-throw path, with the REAL GLM label -----------------------
@@ -733,7 +733,7 @@ async function c13() {
   const saved = PROVIDERS.slice();
   PROVIDERS.length = 0;
   PROVIDERS.push({
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM Coding Plan',
     credentialRefs: [],
     async read() {
@@ -884,7 +884,7 @@ async function c14() {
   check('C14.12', 'the gzip bomb does not balloon memory or stall', bombRss < 64 * 1024 * 1024 && bombElapsed < 5000, `RSS delta ${(bombRss / 1024 / 1024).toFixed(1)} MiB, ${bombElapsed} ms for a 64 MiB expansion`);
 
   // (d) an adapter must map the oversized body onto a protocol status, not throw.
-  const glmHuge = await direct('glm', {
+  const glmHuge = await direct('zai-coding-cn', {
     plan: {
       default: {
         status: 200,
@@ -956,7 +956,7 @@ async function c15() {
   const { now } = costMonthMatcher();
 
   // ---- both months answer: the merged window is current + previous, ends today.
-  const healthy = await direct('deepseek', { plan: costPlan() });
+  const healthy = await direct('deepseek-account', { plan: costPlan() });
   const series = healthy.row.meta?.dailyUsage;
   check('C15.1', 'row stays ok when both cost months answer', healthy.row.status === 'ok', brief(healthy.row));
   check('C15.2', 'the merged series exists and is oldest-first, ending today (Beijing)', Array.isArray(series?.points) && series.points.length > 0 && series.points.at(-1).date === now.date, `points=${series?.points?.length}, last=${series?.points?.at(-1)?.date}, today=${now.date}`);
@@ -978,7 +978,7 @@ async function c15() {
   check('C15.9', 'no dailyUsageError on the healthy path', healthy.row.meta?.dailyUsageError === undefined, `dailyUsageError=${healthy.row.meta?.dailyUsageError}`);
 
   // ---- previous month fails: degrade to month-to-date, row still ok, no error.
-  const previousDown = await direct('deepseek', { plan: costPlan({ previous: { status: 500, body: { error: 'prev down' } } }) });
+  const previousDown = await direct('deepseek-account', { plan: costPlan({ previous: { status: 500, body: { error: 'prev down' } } }) });
   const previousDownSeries = previousDown.row.meta?.dailyUsage;
   const monthStart = `${now.year}-${String(now.month).padStart(2, '0')}-01`;
   check('C15.10', 'previous-month failure leaves the row ok', previousDown.row.status === 'ok', brief(previousDown.row));
@@ -987,17 +987,17 @@ async function c15() {
   check('C15.13', 'the degraded series still ends today', previousDownSeries?.points?.at(-1)?.date === now.date, `last=${previousDownSeries?.points?.at(-1)?.date}`);
 
   // ---- current month fails: history unavailable, row still ok.
-  const currentDown = await direct('deepseek', { plan: costPlan({ current: { status: 500, body: { error: 'current down' } } }) });
+  const currentDown = await direct('deepseek-account', { plan: costPlan({ current: { status: 500, body: { error: 'current down' } } }) });
   check('C15.14', 'current-month failure leaves the row ok', currentDown.row.status === 'ok', brief(currentDown.row));
   check('C15.15', 'current-month failure sets meta.dailyUsageError', typeof currentDown.row.meta?.dailyUsageError === 'string', `dailyUsageError=${currentDown.row.meta?.dailyUsageError}`);
   check('C15.16', 'current-month failure ships no dailyUsage series', currentDown.row.meta?.dailyUsage === undefined, JSON.stringify(currentDown.row.meta));
 
   // ---- previous month malformed (HTTP 200, wrong shape): same degrade as failure.
-  const previousBad = await direct('deepseek', { plan: costPlan({ previous: { status: 200, body: { code: 0, data: { biz_code: 0, biz_data: [] } } } }) });
+  const previousBad = await direct('deepseek-account', { plan: costPlan({ previous: { status: 200, body: { code: 0, data: { biz_code: 0, biz_data: [] } } } }) });
   check('C15.17', 'a malformed previous month is treated as unavailable, not as data', previousBad.row.status === 'ok' && Array.isArray(previousBad.row.meta?.dailyUsage?.points), brief(previousBad.row));
 
   // ---- both months fail: same as current-only failure (no fabricated series).
-  const bothDown = await direct('deepseek', { plan: costPlan({ current: { status: 500, body: {} }, previous: { status: 500, body: {} } }) });
+  const bothDown = await direct('deepseek-account', { plan: costPlan({ current: { status: 500, body: {} }, previous: { status: 500, body: {} } }) });
   check('C15.18', 'both months failing leaves the row ok', bothDown.row.status === 'ok', brief(bothDown.row));
   check('C15.19', 'both months failing reports meta.dailyUsageError and no series', typeof bothDown.row.meta?.dailyUsageError === 'string' && bothDown.row.meta?.dailyUsage === undefined, JSON.stringify(bothDown.row.meta));
 
@@ -1008,7 +1008,7 @@ async function c15() {
     return spec === undefined ? undefined : { ...spec, delayMs: 400 };
   };
   const started = Date.now();
-  const parallel = await direct('deepseek', { plan: slowPlan });
+  const parallel = await direct('deepseek-account', { plan: slowPlan });
   const elapsed = Date.now() - started;
   const costCalls = parallel.calls.filter((call) => call.url.startsWith(DS_COST_PREFIX));
   check('C15.20', 'the two cost months are fetched in parallel (one 400 ms wait, not two)', parallel.row.status === 'ok' && elapsed < 750, `elapsed=${elapsed} ms with two 400 ms cost responses`);

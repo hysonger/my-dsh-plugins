@@ -41,7 +41,7 @@ mkdirSync(SHOTS, { recursive: true });
 
 const DSH_BASE = (process.argv[2] ?? process.env.QA_BASE_URL ?? 'http://127.0.0.1:3181').replace(/\/$/, '');
 const TOKEN = process.argv[3] ?? process.env.QA_DSH_TOKEN ?? '';
-const PROVIDER_IDS = ['deepseek', 'glm', 'kimi'];
+const PROVIDER_IDS = ['deepseek-account', 'zai-coding-cn', 'kimi-coding'];
 
 /* ------------------------------------------------------------------ plumbing */
 
@@ -290,14 +290,14 @@ const STORED_SERIES_SCRIPT = `JSON.stringify((() => {
     const raw = sessionStorage.getItem('usage-board:snapshot:v1');
     if (raw === null) return { present: false };
     const body = JSON.parse(raw);
-    const row = (body.providers || []).find((entry) => entry && entry.id === 'deepseek');
+    const row = (body.providers || []).find((entry) => entry && entry.id === 'deepseek-account');
     return { present: true, generatedAt: body.generatedAt ?? null, points: (row && row.meta && row.meta.dailyUsage && row.meta.dailyUsage.points) || [] };
   } catch (error) { return { present: false, error: String(error) }; }
 })())`;
 
 /** Force a fresh DeepSeek read on the scratch instance, return its payload. */
 async function prewarm() {
-  const body = await requestJson(`${DSH_BASE}/usage-board/api/provider?id=deepseek`, { method: 'POST' });
+  const body = await requestJson(`${DSH_BASE}/usage-board/api/provider?id=deepseek-account`, { method: 'POST' });
   const row = body?.providers?.[0];
   const points = (row?.meta?.dailyUsage?.points ?? []).map((point) => ({ date: point.date, cost: point.cost }));
   return { generatedAt: body?.generatedAt, row, points };
@@ -305,7 +305,7 @@ async function prewarm() {
 
 /** Current cache epoch marker for the DeepSeek row (warm GET, no forced read). */
 async function cacheEpoch() {
-  const body = await requestJson(`${DSH_BASE}/usage-board/api/provider?id=deepseek`);
+  const body = await requestJson(`${DSH_BASE}/usage-board/api/provider?id=deepseek-account`);
   return body?.generatedAt;
 }
 
@@ -412,8 +412,8 @@ async function realPanel() {
     // Cold scratch instances resolve the GLM row through its real upstream
     // timeout (~10.5 s), so wait for an actual row (data-status) instead of
     // assuming a warm cache: before this wait the card may still be a skeleton.
-    ab(session, ['wait', '--fn', 'document.querySelector(\'.ub-card[data-provider="glm"]\')?.getAttribute("data-status") !== null'], { timeout: 45_000 });
-    const glmStatus = evalJson(session, `JSON.stringify({ status: document.querySelector('.ub-card[data-provider="glm"]')?.getAttribute('data-status') ?? null, text: (document.querySelector('.ub-card[data-provider="glm"]')?.innerText ?? '').replace(/\\s+/g, ' ') })`);
+    ab(session, ['wait', '--fn', 'document.querySelector(\'.ub-card[data-provider="zai-coding-cn"]\')?.getAttribute("data-status") !== null'], { timeout: 45_000 });
+    const glmStatus = evalJson(session, `JSON.stringify({ status: document.querySelector('.ub-card[data-provider="zai-coding-cn"]')?.getAttribute('data-status') ?? null, text: (document.querySelector('.ub-card[data-provider="zai-coding-cn"]')?.innerText ?? '').replace(/\\s+/g, ' ') })`);
     check('P4.4', 'a real provider failure (GLM upstream error 500) still renders as a local card with its diagnosis and code', glmStatus.status === 'upstream-error' && /上游错误/.test(glmStatus.text) && /code 500/.test(glmStatus.text), JSON.stringify(glmStatus));
     const consoleLines = noise(ab(session, ['console']));
     const errorLines = noise(ab(session, ['errors']));
@@ -426,16 +426,16 @@ async function realPanel() {
     // here the panel's own rendering of that wire row is exercised in the real
     // DSH UI by fulfilling the provider route with exactly such a row.
     const glmLive = await (async () => {
-      const response = await fetch(`${DSH_BASE}/usage-board/api/provider?id=deepseek`);
+      const response = await fetch(`${DSH_BASE}/usage-board/api/provider?id=deepseek-account`);
       return response.json();
     })();
     const rateLimitedEnvelope = {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: false,
       ttlMs: 60_000,
       generatedAt: Date.now(),
       providers: [{
-        id: 'deepseek',
+        id: 'deepseek-account',
         label: 'DeepSeek',
         status: 'rate-limited',
         message: 'The provider is rate limiting this client.',
@@ -449,7 +449,7 @@ async function realPanel() {
         fetchedAt: Date.now(),
         latencyMs: 1,
       }],
-      providerId: 'deepseek',
+      providerId: 'deepseek-account',
       stale: false,
       refreshing: false,
     };
@@ -458,7 +458,7 @@ async function realPanel() {
     ab(session, ['wait', '--fn', '!document.querySelector(".ub-refresh").disabled'], { timeout: 30_000 });
     ab(session, ['click', '.ub-refresh']);
     ab(session, ['wait', '--fn', "document.querySelector('.ub-card[data-provider=\"deepseek\"]')?.getAttribute('data-status') === 'rate-limited'"], { timeout: 30_000 });
-    const rateLimitedCard = evalJson(session, `JSON.stringify({ status: document.querySelector('.ub-card[data-provider="deepseek"]')?.getAttribute('data-status') ?? null, text: (document.querySelector('.ub-card[data-provider="deepseek"]')?.innerText ?? '').replace(/\\s+/g, ' ') })`);
+    const rateLimitedCard = evalJson(session, `JSON.stringify({ status: document.querySelector('.ub-card[data-provider="deepseek-account"]')?.getAttribute('data-status') ?? null, text: (document.querySelector('.ub-card[data-provider="deepseek-account"]')?.innerText ?? '').replace(/\\s+/g, ' ') })`);
     check('P5.1', 'a 429-shaped row renders locally as a rate-limited card with the localized sentence', rateLimitedCard.status === 'rate-limited' && /限流/.test(rateLimitedCard.text) && /HTTP 429/.test(rateLimitedCard.text), JSON.stringify(rateLimitedCard));
     const rateLimitedShot = shoot(session, '104-panel-rate-limited-local-card.png');
     console.log(`      rate-limited card screenshot: ${rateLimitedShot}`);
@@ -466,7 +466,7 @@ async function realPanel() {
     ab(session, ['wait', '--fn', '!document.querySelector(".ub-refresh").disabled'], { timeout: 30_000 });
     ab(session, ['click', '.ub-refresh']);
     ab(session, ['wait', '--fn', "document.querySelector('.ub-card[data-provider=\"deepseek\"]')?.getAttribute('data-status') === 'ok'"], { timeout: 45_000 });
-    check('P5.2', 'the panel recovers to the live ok card after the intercepted failure clears', evalJson(session, `JSON.stringify(document.querySelector('.ub-card[data-provider="deepseek"]')?.getAttribute('data-status') ?? null)`) === 'ok', 'data-status=ok');
+    check('P5.2', 'the panel recovers to the live ok card after the intercepted failure clears', evalJson(session, `JSON.stringify(document.querySelector('.ub-card[data-provider="deepseek-account"]')?.getAttribute('data-status') ?? null)`) === 'ok', 'data-status=ok');
     const errorsAfter = noise(ab(session, ['errors']));
     check('P5.3', 'the intercepted failure raised no uncaught page errors', errorsAfter.length === 0, errorsAfter.join(' | ') || 'empty');
 

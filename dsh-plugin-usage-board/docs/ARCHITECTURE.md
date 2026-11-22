@@ -56,7 +56,7 @@ dsh-plugin-usage-board/
 
 ```
 浏览器（侧边栏面板 / 独立页面）
-        │  GET  /usage-board/api/provider?id=deepseek|glm|kimi|opencode-go|openai-codex （各家并发，各自返回）
+        │  GET  /usage-board/api/provider?id=deepseek-account|zai-coding-cn|kimi-coding|opencode-go|openai-codex （各家并发，各自返回）
         │  POST /usage-board/api/provider?id=…                  （手动刷新，单家强制）
         ▼
    routes.js ──► snapshot.js（按服务商缓存 + 按服务商 in-flight 合并）
@@ -219,6 +219,36 @@ tool.js ──► SnapshotService（与面板完全相同的缓存 / in-flight �
 **隐私。** 工具结果会进入会话日志并发给当前模型，所以投影刻意排除 `meta`（可能含上游响应片段）、
 `account`（账号标识）与任何凭据引用；`test/tool.test.js` 有一条白名单断言守着这件事。
 
+### 服务商 id 规格：与 DSH 提供商路由同名，但同名不等于可派发
+
+对外暴露的五个 id 就是 DSH 的提供商路由 id，窗口 id 也以前缀跟随（`zai-coding-cn.5h`、
+`kimi-coding.weekly`）：
+
+| 看板 id | DSH 路由 | 折叠进来的别名路由 |
+|---|---|---|
+| `deepseek-account` | `deepseek-account` | `deepseek-official` |
+| `zai-coding-cn` | `zai-coding-cn` | `zai` |
+| `kimi-coding` | `kimi-coding` | — |
+| `opencode-go` | `opencode-go` | — |
+| `openai-codex` | `openai-codex` | — |
+
+**为什么必须同名。** 0.9.0 之前这三个 id 是插件自造的简称 `deepseek` / `glm` / `kimi`。真实会话里
+出现过这样一条链路：模型先用 `usage_query` 查到 Kimi 额度，再把结果里的 `kimi` 直接当作 `subagent`
+的 `provider` 派发子代理——它从来不是 DSH 路由，派发在参数校验处就失败，而模型的计划已经按「能派发」
+排好了。让用量结果里的字符串**就是**路由 id，把这个错误猜测从源头去掉；这也是
+`src/shared/protocol.js` 里 `PROVIDER_IDS` 的注释所记录的约束。
+
+**同名不等于可派发。** 某个 provider 能否派发，由 profile 的
+`subagent-model-selection-settings.allowedModels` 白名单决定，本插件无权决定：这家没注册路由时
+（例如本机没配 `zai`）它照样能查额度，但 `subagent` / `list_subagent_models` 不接受它。规矩只有
+一条——**查用量用 `usage_query`，派发前先调 `list_subagent_models`**，不要从用量结果反推子代理能力。
+工具的主描述与 `provider` 参数描述都写了这句话，因为踩坑的是模型而不是人；这条规格也同时写在
+[README](../README.md) 的「提供商 id 规格」一节。
+
+**旧 id 不再接受。** `deepseek` / `glm` / `kimi` 会按「未知服务商」报错并列出正确取值（有意为之：
+接受别名等于让模型继续猜）。`PROTOCOL_VERSION` 因此升到 2，浏览器据版本号丢弃旧首屏快照，
+避免旧 id 的行以「未知服务商」长期留在面板上。
+
 ---
 
 ## 3. 冻结的线上协议
@@ -249,21 +279,22 @@ tool.js ──► SnapshotService（与面板完全相同的缓存 / in-flight �
 - `id` 缺失或不是注册过的服务商 → **400** `{ ok: false, error: { code: 'unknown-provider' } }`。
   这是传输层错误（调用方要的东西不存在），不是服务商失败，不能渲染成一张降级卡片。
 - 方法不对 → **405**，`Allow: GET, HEAD, POST`。
-- 新增路由是**增量**的，所以 `PROTOCOL_VERSION` 保持 1：不认识新路由的消费者继续用聚合接口，
-  行为不变。
+- 新增路由是**增量**的，所以 0.8.0 时 `PROTOCOL_VERSION` 保持 1：不认识新路由的消费者继续用聚合接口，
+  行为不变。0.9.0 把服务商 id 与窗口 id 前缀改成 DSH 的路由 id，这是**不兼容**变更，版本升到 2——
+  浏览器据此丢弃旧版本的首屏快照（详见 2.5 节）。
 
 ### 每行的形状
 
 ```jsonc
 {
-  "id": "glm",                       // deepseek | glm | kimi | opencode-go | openai-codex
+  "id": "zai-coding-cn",             // deepseek-account | zai-coding-cn | kimi-coding | opencode-go | openai-codex
   "label": "GLM Coding Plan",
   "status": "ok",
   "message": null,                   // 失败时的一句话说明
   "code": null,                      // 诊断用：'HTTP 401'、'code 40003' 等
   "plan": "GLM Coding Lite",
   "windows": [                       // 额度窗口；该服务商不提供时为空数组
-    { "id": "glm.5h", "labelKey": "glm.5h", "unit": 3, "number": 5,
+    { "id": "zai-coding-cn.5h", "labelKey": "zai-coding-cn.5h", "unit": 3, "number": 5,
       "limit": 2000, "used": 656, "remaining": 1343, "percent": 32,
       "resetAt": 1791973452542, "note": null }
   ],

@@ -37,22 +37,22 @@ import {
 /* ------------------------------------------------------------------ protocol */
 
 test('protocol exposes one id per provider in display order', () => {
-  assert.deepEqual(PROVIDER_IDS, ['deepseek', 'glm', 'kimi', 'opencode-go', 'openai-codex']);
-  assert.equal(PROTOCOL_VERSION, 1);
+  assert.deepEqual(PROVIDER_IDS, ['deepseek-account', 'zai-coding-cn', 'kimi-coding', 'opencode-go', 'openai-codex']);
+  assert.equal(PROTOCOL_VERSION, 2);
   assert.equal(SNAPSHOT_PATH, '/usage-board/api/snapshot');
   assert.equal(PROVIDER_PATH, '/usage-board/api/provider', 'the per-provider route is part of the wire contract');
   assert.equal(PROVIDER_QUERY_PARAM, 'id');
 });
 
 test('makeWindow fills every key so a consumer never sees undefined', () => {
-  const win = makeWindow({ id: 'glm.5h', unit: 3, limit: 2000, used: 656 });
+  const win = makeWindow({ id: 'zai-coding-cn.5h', unit: 3, limit: 2000, used: 656 });
   assert.deepEqual(Object.keys(win).sort(), [
     'derivedPercent', 'id', 'labelKey', 'limit', 'note', 'number', 'percent', 'remaining', 'resetAt', 'unit', 'used',
   ]);
   for (const [key, value] of Object.entries(win)) {
     assert.notEqual(value, undefined, `window.${key} must never be undefined`);
   }
-  assert.equal(win.labelKey, 'glm.5h', 'labelKey falls back to the window id');
+  assert.equal(win.labelKey, 'zai-coding-cn.5h', 'labelKey falls back to the window id');
 });
 
 test('makeProvider carries a messageKey through the builder, not just by spread', () => {
@@ -60,16 +60,16 @@ test('makeProvider carries a messageKey through the builder, not just by spread'
   // not silently lose the key the client translates. `withMessageKey` in the
   // snapshot service spreads over the built row, which used to mask this.
   const carried = makeProvider({
-    id: 'glm', label: 'GLM', status: 'unauthorized',
+    id: 'zai-coding-cn', label: 'GLM', status: 'unauthorized',
     message: 'The stored credential was rejected by the provider.',
     messageKey: 'authRejected',
   });
   assert.equal(carried.messageKey, 'authRejected');
-  assert.equal(makeProvider({ id: 'glm', label: 'GLM', status: 'ok' }).messageKey, null);
+  assert.equal(makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' }).messageKey, null);
 });
 
 test('makeProvider fills every key including empty collections', () => {
-  const row = makeProvider({ id: 'kimi', label: 'Kimi Code', status: 'ok' });
+  const row = makeProvider({ id: 'kimi-coding', label: 'Kimi Code', status: 'ok' });
   assert.deepEqual(row.windows, []);
   assert.deepEqual(row.balances, []);
   assert.deepEqual(row.meta, {});
@@ -94,8 +94,8 @@ test('makeBalance keeps a null for every unmeasured amount', () => {
 });
 
 test('makeSnapshot derives ok from every provider being ok', () => {
-  const ok = makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
-  const bad = makeProvider({ id: 'kimi', label: 'Kimi', status: 'unauthorized' });
+  const ok = makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
+  const bad = makeProvider({ id: 'kimi-coding', label: 'Kimi', status: 'unauthorized' });
   assert.equal(makeSnapshot({ ttlMs: 1000, providers: [ok] }).ok, true);
   assert.equal(makeSnapshot({ ttlMs: 1000, providers: [ok, bad] }).ok, false);
   // An empty roster is never "ok": there is nothing to report on.
@@ -183,7 +183,7 @@ async function withProviders(adapters, fn) {
 }
 
 test('the cache serves one upstream read within its ttl', async () => {
-  const { adapter, calls } = stubAdapter('glm');
+  const { adapter, calls } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     let clock = 1_000;
     // 20s is above MIN_TTL_MS, so the configured value survives clamping.
@@ -201,7 +201,7 @@ test('the cache serves one upstream read within its ttl', async () => {
 });
 
 test('a ttl below the supported floor is clamped, so the cache never busy-loops', async () => {
-  const { adapter, calls } = stubAdapter('glm');
+  const { adapter, calls } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     let clock = 0;
     const service = new SnapshotService({ getSecret: async () => undefined, ttlMs: 500, now: () => clock });
@@ -217,7 +217,7 @@ test('a ttl below the supported floor is clamped, so the cache never busy-loops'
 });
 
 test('force bypasses a fresh cache and invalidate drops it', async () => {
-  const { adapter, calls } = stubAdapter('glm');
+  const { adapter, calls } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined, ttlMs: 60_000 });
     await service.get();
@@ -237,13 +237,13 @@ test('concurrent readers share one in-flight fan-out per provider', async () => 
     release = resolve;
   });
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'Slow GLM',
     credentialRefs: [],
     async read() {
       started += 1;
       await gate;
-      return makeProvider({ id: 'glm', label: 'Slow GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'Slow GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -258,19 +258,19 @@ test('concurrent readers share one in-flight fan-out per provider', async () => 
 
 test('a throwing adapter becomes a row instead of failing the whole snapshot', async () => {
   const exploding = {
-    id: 'kimi',
+    id: 'kimi-coding',
     label: 'Kimi Code',
     credentialRefs: [],
     async read() {
       throw new Error('boom');
     },
   };
-  const { adapter } = stubAdapter('glm');
+  const { adapter } = stubAdapter('zai-coding-cn');
   await withProviders([adapter, exploding], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
     const snapshot = await service.get();
     assert.equal(snapshot.providers.length, 2);
-    const kimi = snapshot.providers.find((row) => row.id === 'kimi');
+    const kimi = snapshot.providers.find((row) => row.id === 'kimi-coding');
     assert.equal(kimi.status, 'upstream-error');
     assert.equal(kimi.code, 'ADAPTER_THROW');
     assert.match(kimi.message, /boom/);
@@ -280,12 +280,12 @@ test('a throwing adapter becomes a row instead of failing the whole snapshot', a
 
 test('an adapter returning a partial row is repaired to the full shape', async () => {
   const partial = {
-    id: 'deepseek',
+    id: 'deepseek-account',
     label: 'DeepSeek',
     credentialRefs: [],
     async read() {
       // Deliberately missing every optional field.
-      return { id: 'deepseek', label: 'DeepSeek', status: 'not-configured' };
+      return { id: 'deepseek-account', label: 'DeepSeek', status: 'not-configured' };
     },
   };
   await withProviders([partial], async () => {
@@ -300,13 +300,13 @@ test('an adapter returning a partial row is repaired to the full shape', async (
 });
 
 test('readCount reports how many provider reads ran', async () => {
-  const { adapter, calls } = stubAdapter('glm');
+  const { adapter, calls } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined, ttlMs: 1_000 });
     await service.get();
     await service.get();
     assert.equal(service.readCount, 1, 'a fresh cache is not a read');
-    await service.getProvider('glm', { force: true });
+    await service.getProvider('zai-coding-cn', { force: true });
     assert.equal(service.readCount, 2, 'a forced per-provider read counts once');
     assert.equal(calls(), 2);
   });
@@ -316,12 +316,12 @@ test('a read aborts its own signal once every adapter has settled', async () => 
   /** @type {AbortSignal[]} */
   const seen = [];
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read({ signal }) {
       seen.push(signal);
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -340,13 +340,13 @@ test('dispose aborts an in-flight read instead of leaving it running', async () 
     release = resolve;
   });
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read(context) {
       signal = context.signal;
       await gate;
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -393,12 +393,12 @@ test('fetchJson passes the caller redirect mode through', async () => {
 test('SnapshotService extras reach the adapter without replacing the core seams', async () => {
   let seen;
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read(context) {
       seen = context;
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -526,7 +526,7 @@ test('every GLM failure mode reaches a distinct key', async () => {
 });
 
 test('a successful row carries no messageKey', async () => {
-  const { adapter } = stubAdapter('glm');
+  const { adapter } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
     const snapshot = await service.get();
@@ -537,11 +537,11 @@ test('a successful row carries no messageKey', async () => {
 
 test('a failing provider row is surfaced with a messageKey through the real service', async () => {
   const failing = {
-    id: 'kimi',
+    id: 'kimi-coding',
     label: 'Kimi Code',
     credentialRefs: [],
     async read() {
-      return { id: 'kimi', label: 'Kimi Code', status: 'unauthorized', message: 'The stored credential was rejected by the provider.' };
+      return { id: 'kimi-coding', label: 'Kimi Code', status: 'unauthorized', message: 'The stored credential was rejected by the provider.' };
     },
   };
   await withProviders([failing], async () => {
@@ -569,18 +569,18 @@ test('derivedPercent exposes the fraction a provider-rounded percent hides', () 
 });
 
 test('makeWindow derives the percentage from the pair it was given', () => {
-  const win = makeWindow({ id: 'glm.5h', unit: 3, used: 656, limit: 2000, remaining: 1343, percent: 32 });
+  const win = makeWindow({ id: 'zai-coding-cn.5h', unit: 3, used: 656, limit: 2000, remaining: 1343, percent: 32 });
   assert.equal(win.percent, 32, 'the provider value is kept');
   assert.equal(win.derivedPercent, 32.8, 'and the honest fraction is available beside it');
-  const noPair = makeWindow({ id: 'kimi.weekly', percent: 42.7 });
+  const noPair = makeWindow({ id: 'kimi-coding.weekly', percent: 42.7 });
   assert.equal(noPair.derivedPercent, null);
 });
 
 test('a window without a usable pair never fabricates a derived percentage', () => {
   const windows = [
-    makeWindow({ id: 'deepseek.balance', percent: null }),
-    makeWindow({ id: 'glm.5h', percent: 32, used: 656 }),
-    makeWindow({ id: 'kimi.weekly', percent: 42.7, limit: 100 }),
+    makeWindow({ id: 'deepseek-account.balance', percent: null }),
+    makeWindow({ id: 'zai-coding-cn.5h', percent: 32, used: 656 }),
+    makeWindow({ id: 'kimi-coding.weekly', percent: 42.7, limit: 100 }),
   ];
   for (const win of windows) {
     assert.equal(win.derivedPercent, null, `${win.id} has no usable used+limit pair`);
@@ -595,12 +595,12 @@ test('a read finishing after dispose does not repopulate the cache', async () =>
     release = resolve;
   });
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read() {
       await gate;
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -624,7 +624,7 @@ test('a read finishing after dispose does not repopulate the cache', async () =>
 /* -------------------------------------------- stale-while-revalidate (host) */
 
 test('a fresh cache is served without any staleness flag', async () => {
-  const { adapter, calls } = stubAdapter('glm');
+  const { adapter, calls } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     let clock = 1_000;
     const service = new SnapshotService({ getSecret: async () => undefined, ttlMs: 20_000, now: () => clock });
@@ -643,13 +643,13 @@ test('an expired cache is served immediately and refreshed behind the response',
   });
   let calls = 0;
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read() {
       calls += 1;
       if (calls > 1) await gate;
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -676,7 +676,7 @@ test('an expired cache is served immediately and refreshed behind the response',
 });
 
 test('an empty cache still blocks, because there is nothing honest to serve', async () => {
-  const { adapter, calls } = stubAdapter('glm');
+  const { adapter, calls } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined, ttlMs: 20_000 });
     const served = await service.getServing();
@@ -693,13 +693,13 @@ test('a stale answer and a simultaneous caller share one background read', async
   });
   let calls = 0;
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read() {
       calls += 1;
       if (calls > 1) await gate;
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -717,13 +717,13 @@ test('a stale answer and a simultaneous caller share one background read', async
 test('a failed background refresh leaves the stale numbers in place', async () => {
   let calls = 0;
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read() {
       calls += 1;
       if (calls === 2) throw new Error('upstream went away');
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -743,7 +743,7 @@ test('a failed background refresh leaves the stale numbers in place', async () =
 });
 
 test('a disposed service does not start background refreshes', async () => {
-  const { adapter, calls } = stubAdapter('glm');
+  const { adapter, calls } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     let clock = 0;
     const service = new SnapshotService({ getSecret: async () => undefined, ttlMs: 20_000, now: () => clock });
@@ -772,12 +772,12 @@ function deferred() {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('a per-provider read returns a one-row envelope for exactly that provider', async () => {
-  const { adapter } = stubAdapter('glm');
+  const { adapter } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
-    const snapshot = await service.getProvider('glm');
+    const snapshot = await service.getProvider('zai-coding-cn');
     assert.equal(snapshot.providers.length, 1, 'the progressive route never ships another provider row');
-    assert.equal(snapshot.providers[0].id, 'glm');
+    assert.equal(snapshot.providers[0].id, 'zai-coding-cn');
     assert.equal(snapshot.providers[0].status, 'ok');
     assert.equal(snapshot.protocolVersion, PROTOCOL_VERSION);
     assert.equal(snapshot.ttlMs, service.ttlMs);
@@ -787,7 +787,7 @@ test('a per-provider read returns a one-row envelope for exactly that provider',
 });
 
 test('an unregistered provider id is a transport error, not a degraded row', async () => {
-  const { adapter } = stubAdapter('glm');
+  const { adapter } = stubAdapter('zai-coding-cn');
   await withProviders([adapter], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
     await assert.rejects(service.getProvider('nope'), (error) => {
@@ -803,47 +803,47 @@ test('a slow provider never holds back another provider\'s read', async () => {
   const gate = deferred();
   let slowSettled = false;
   const slow = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'Slow GLM',
     credentialRefs: [],
     async read() {
       await gate.promise;
-      return makeProvider({ id: 'glm', label: 'Slow GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'Slow GLM', status: 'ok' });
     },
   };
-  const { adapter: fast } = stubAdapter('deepseek');
+  const { adapter: fast } = stubAdapter('deepseek-account');
   await withProviders([fast, slow], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
-    const slowRead = service.getProvider('glm').then((snapshot) => {
+    const slowRead = service.getProvider('zai-coding-cn').then((snapshot) => {
       slowSettled = true;
       return snapshot;
     });
     // The whole point of the change: deepseek answers while glm is still hung.
     const fastSnapshot = await Promise.race([
-      service.getProvider('deepseek'),
+      service.getProvider('deepseek-account'),
       new Promise((_resolve, reject) => {
         setTimeout(() => reject(new Error('the fast provider was blocked by the slow one')), 500);
       }),
     ]);
-    assert.equal(fastSnapshot.providers[0].id, 'deepseek');
+    assert.equal(fastSnapshot.providers[0].id, 'deepseek-account');
     assert.equal(slowSettled, false, 'the slow provider is still in flight, not awaited');
     gate.resolve();
-    assert.equal((await slowRead).providers[0].id, 'glm');
+    assert.equal((await slowRead).providers[0].id, 'zai-coding-cn');
   });
 });
 
 test('the aggregate read still waits for the whole board, as documented for compatibility', async () => {
   const gate = deferred();
   const slow = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'Slow GLM',
     credentialRefs: [],
     async read() {
       await gate.promise;
-      return makeProvider({ id: 'glm', label: 'Slow GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'Slow GLM', status: 'ok' });
     },
   };
-  const { adapter: fast } = stubAdapter('deepseek');
+  const { adapter: fast } = stubAdapter('deepseek-account');
   await withProviders([fast, slow], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
     let settled = false;
@@ -855,7 +855,7 @@ test('the aggregate read still waits for the whole board, as documented for comp
     assert.equal(settled, false, 'the aggregate route blocks on the slowest provider by definition');
     gate.resolve();
     const snapshot = await aggregate;
-    assert.deepEqual(snapshot.providers.map((row) => row.id).sort(), ['deepseek', 'glm']);
+    assert.deepEqual(snapshot.providers.map((row) => row.id).sort(), ['deepseek-account', 'zai-coding-cn']);
   });
 });
 
@@ -863,24 +863,24 @@ test('a per-provider read serves a stale row immediately and refreshes it behind
   let calls = 0;
   const gate = deferred();
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read({ now }) {
       calls += 1;
       if (calls > 1) await gate.promise;
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok', fetchedAt: now() });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok', fetchedAt: now() });
     },
   };
   await withProviders([adapter], async () => {
     let clock = 1_000;
     const service = new SnapshotService({ getSecret: async () => undefined, ttlMs: 20_000, now: () => clock });
-    const first = await service.getProvider('glm');
+    const first = await service.getProvider('zai-coding-cn');
     assert.equal(first.stale, undefined);
     assert.equal(first.refreshing, undefined);
 
     clock += 20_001;
-    const served = await service.getProvider('glm');
+    const served = await service.getProvider('zai-coding-cn');
     assert.equal(served.stale, true, 'the caller is told the row is old');
     assert.equal(served.refreshing, true, 'and that this provider is already being refreshed');
     assert.equal(served.generatedAt, first.generatedAt, 'the stale row is the cached one, returned at once');
@@ -888,7 +888,7 @@ test('a per-provider read serves a stale row immediately and refreshes it behind
 
     gate.resolve();
     await flush();
-    const after = await service.getProvider('glm');
+    const after = await service.getProvider('zai-coding-cn');
     assert.equal(after.stale, undefined, 'once refreshed, the same provider is fresh again');
     assert.ok(after.generatedAt > first.generatedAt);
     assert.equal(calls, 2, 'the background read is reused, not repeated');
@@ -896,16 +896,16 @@ test('a per-provider read serves a stale row immediately and refreshes it behind
 });
 
 test('forcing one provider refreshes only that provider', async () => {
-  const { adapter: deepseek, calls: deepseekCalls } = stubAdapter('deepseek');
-  const { adapter: glm, calls: glmCalls } = stubAdapter('glm');
+  const { adapter: deepseek, calls: deepseekCalls } = stubAdapter('deepseek-account');
+  const { adapter: glm, calls: glmCalls } = stubAdapter('zai-coding-cn');
   await withProviders([deepseek, glm], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
-    await service.getProvider('deepseek');
-    await service.getProvider('glm');
+    await service.getProvider('deepseek-account');
+    await service.getProvider('zai-coding-cn');
     assert.equal(deepseekCalls(), 1);
     assert.equal(glmCalls(), 1);
 
-    await service.getProvider('deepseek', { force: true });
+    await service.getProvider('deepseek-account', { force: true });
     assert.equal(deepseekCalls(), 2, 'the forced provider re-read');
     assert.equal(glmCalls(), 1, 'the other provider was untouched');
   });
@@ -915,18 +915,18 @@ test('concurrent per-provider readers share one upstream read', async () => {
   const gate = deferred();
   let calls = 0;
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read() {
       calls += 1;
       await gate.promise;
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
-    const pending = [service.getProvider('glm'), service.getProvider('glm'), service.getProvider('glm')];
+    const pending = [service.getProvider('zai-coding-cn'), service.getProvider('zai-coding-cn'), service.getProvider('zai-coding-cn')];
     gate.resolve();
     const results = await Promise.all(pending);
     assert.equal(calls, 1, 'three concurrent card reads must not triple the upstream traffic');
@@ -938,13 +938,13 @@ test('providerStates reports each provider without touching upstream or credenti
   const gate = deferred();
   let calls = 0;
   const adapter = {
-    id: 'glm',
+    id: 'zai-coding-cn',
     label: 'GLM',
     credentialRefs: [],
     async read() {
       calls += 1;
       if (calls > 1) await gate.promise;
-      return makeProvider({ id: 'glm', label: 'GLM', status: 'ok' });
+      return makeProvider({ id: 'zai-coding-cn', label: 'GLM', status: 'ok' });
     },
   };
   await withProviders([adapter], async () => {
@@ -953,12 +953,12 @@ test('providerStates reports each provider without touching upstream or credenti
     assert.equal(service.providerStates()[0].status, 'missing');
     assert.equal(calls, 0, 'diagnostics never start a read');
 
-    await service.getProvider('glm');
+    await service.getProvider('zai-coding-cn');
     assert.equal(service.providerStates()[0].status, 'fresh');
     assert.equal(service.providerStates()[0].refreshing, false);
 
     clock += 20_001;
-    await service.getProvider('glm');
+    await service.getProvider('zai-coding-cn');
     const stale = service.providerStates()[0];
     assert.equal(stale.status, 'stale');
     assert.equal(stale.refreshing, true);
@@ -985,9 +985,9 @@ test('dispose aborts every in-flight per-provider read', async () => {
       return makeProvider({ id, label: `Stub ${id}`, status: 'ok' });
     },
   });
-  await withProviders([makeGated('deepseek', firstGate), makeGated('glm', secondGate)], async () => {
+  await withProviders([makeGated('deepseek-account', firstGate), makeGated('zai-coding-cn', secondGate)], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
-    const pending = [service.getProvider('deepseek'), service.getProvider('glm')];
+    const pending = [service.getProvider('deepseek-account'), service.getProvider('zai-coding-cn')];
     await flush();
     assert.equal(signals.length, 2, 'both providers were reading independently');
     service.dispose();
@@ -996,23 +996,23 @@ test('dispose aborts every in-flight per-provider read', async () => {
     firstGate.resolve();
     secondGate.resolve();
     await Promise.all(pending);
-    const afterDispose = await service.getProvider('deepseek');
+    const afterDispose = await service.getProvider('deepseek-account');
     assert.deepEqual(afterDispose.providers, [], 'a disposed service starts no new read and has no cache');
   });
 });
 
 test('the aggregate route is still composed from the per-provider caches', async () => {
-  const { adapter: deepseek, calls: deepseekCalls } = stubAdapter('deepseek');
-  const { adapter: glm, calls: glmCalls } = stubAdapter('glm');
+  const { adapter: deepseek, calls: deepseekCalls } = stubAdapter('deepseek-account');
+  const { adapter: glm, calls: glmCalls } = stubAdapter('zai-coding-cn');
   await withProviders([deepseek, glm], async () => {
     const service = new SnapshotService({ getSecret: async () => undefined });
     // Warm only one provider through the progressive route; the aggregate
     // route must reuse that row and read the missing one, not re-read both.
-    await service.getProvider('deepseek');
+    await service.getProvider('deepseek-account');
     const aggregate = await service.get();
     assert.equal(deepseekCalls(), 1, 'the warmed provider was served from cache');
     assert.equal(glmCalls(), 1, 'the missing provider was read');
-    assert.deepEqual(aggregate.providers.map((row) => row.id), ['deepseek', 'glm']);
+    assert.deepEqual(aggregate.providers.map((row) => row.id), ['deepseek-account', 'zai-coding-cn']);
     assert.equal(aggregate.ok, true);
   });
 });

@@ -4,7 +4,7 @@
  *
  * Two independent sources are compared:
  *
- *   1. the host's own wire payload: `POST /usage-board/api/provider?id=deepseek`
+ *   1. the host's own wire payload: `POST /usage-board/api/provider?id=deepseek-account`
  *      on a fresh scratch DSH instance (the plugin's real adapter over the real
  *      network, reusing the DSH-stored platform grant), and
  *   2. an INDEPENDENT recomputation in this file: the verifier calls the
@@ -167,14 +167,14 @@ const now = beijingNow();
 
 /** One forced host read of the DeepSeek row. */
 async function readHostRow() {
-  const response = await request(`${BASE}/api/provider?id=deepseek`, { method: 'POST' });
+  const response = await request(`${BASE}/api/provider?id=deepseek-account`, { method: 'POST' });
   const body = tryJson(response.text);
   return { response, body, row: body?.providers?.[0] };
 }
 
 // ---- 1. the host payload and its shape.
 const host1 = await readHostRow();
-check('L1.2', 'POST /api/provider?id=deepseek -> 200, one ok row', host1.response.status === 200 && host1.body?.providers?.length === 1 && host1.row?.id === 'deepseek' && host1.row?.status === 'ok', `HTTP ${host1.response.status}, status=${host1.row?.status}, message=${host1.row?.message}`);
+check('L1.2', 'POST /api/provider?id=deepseek-account -> 200, one ok row', host1.response.status === 200 && host1.body?.providers?.length === 1 && host1.row?.id === 'deepseek-account' && host1.row?.status === 'ok', `HTTP ${host1.response.status}, status=${host1.row?.status}, message=${host1.row?.message}`);
 const series1 = host1.row?.meta?.dailyUsage;
 check('L1.3', 'the host row carries a 30-point trailing series that ends today', series1?.points?.length === 30 && series1.points.at(-1)?.date === now.date, `${series1?.points?.length} point(s), last=${series1?.points?.at(-1)?.date}`);
 if (!series1) process.exit(finish());
@@ -245,10 +245,10 @@ console.log(`      today=${now.date}; points=${hostPoints.length}; 近一周=${a
 console.log(`      series: ${hostPoints.map((point) => `${point.date}:${point.cost}`).join(', ')}`);
 
 // ---- 7. the other providers are unaffected by the extra DeepSeek cost call.
-const kimi = tryJson((await request(`${BASE}/api/provider?id=kimi`)).text)?.providers?.[0];
-const glm = tryJson((await request(`${BASE}/api/provider?id=glm`)).text)?.providers?.[0];
-check('L5.1', 'Kimi still answers through its own route after the DeepSeek read', kimi?.id === 'kimi' && ['ok', 'upstream-error'].includes(kimi?.status), `kimi status=${kimi?.status}`);
-check('L5.2', 'GLM still answers through its own route after the DeepSeek read (environmental status noted)', glm?.id === 'glm' && typeof glm?.status === 'string', `glm status=${glm?.status}, message=${String(glm?.message).slice(0, 80)}`);
+const kimi = tryJson((await request(`${BASE}/api/provider?id=kimi-coding`)).text)?.providers?.[0];
+const glm = tryJson((await request(`${BASE}/api/provider?id=zai-coding-cn`)).text)?.providers?.[0];
+check('L5.1', 'Kimi still answers through its own route after the DeepSeek read', kimi?.id === 'kimi-coding' && ['ok', 'upstream-error'].includes(kimi?.status), `kimi status=${kimi?.status}`);
+check('L5.2', 'GLM still answers through its own route after the DeepSeek read (environmental status noted)', glm?.id === 'zai-coding-cn' && typeof glm?.status === 'string', `glm status=${glm?.status}, message=${String(glm?.message).slice(0, 80)}`);
 console.log(`      environment note: GLM status=${glm?.status} (the stored key has no Coding Plan in this environment), Kimi status=${kimi?.status}`);
 
 process.exit(finish());

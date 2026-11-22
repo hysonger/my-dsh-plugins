@@ -44,7 +44,7 @@ mkdirSync(SHOTS, { recursive: true });
 
 const DSH_BASE = (process.argv[2] ?? process.env.QA_BASE_URL ?? 'http://127.0.0.1:3181').replace(/\/$/, '');
 const TOKEN = process.argv[3] ?? process.env.QA_DSH_TOKEN ?? '';
-const PROVIDER_IDS = ['deepseek', 'glm', 'kimi'];
+const PROVIDER_IDS = ['deepseek-account', 'zai-coding-cn', 'kimi-coding'];
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -260,7 +260,7 @@ async function realDshPanel() {
         }
       })())`,
     );
-    check('E6.1', 'the panel persisted its merged envelope for the next first paint', stored.present === true && stored.protocolVersion === 1 && PROVIDER_IDS.every((id) => stored.providers.includes(id)), JSON.stringify(stored));
+    check('E6.1', 'the panel persisted its merged envelope for the next first paint', stored.present === true && stored.protocolVersion === 2 && PROVIDER_IDS.every((id) => stored.providers.includes(id)), JSON.stringify(stored));
 
     ab(session, ['network', 'route', '**/usage-board/api/provider*', '--abort']);
     ab(session, ['reload']);
@@ -344,7 +344,7 @@ async function standinProgressive() {
     const earlyShot = shoot(session, '81-progressive-early-2cards.png');
     const early = evalJson(session, PAGE_STATE_SCRIPT);
     const earlyNetwork = providerRequests(requests(session, 'usage-board/api'));
-    const earlyGlm = earlyNetwork.find((request) => new URL(request.url).searchParams.get('id') === 'glm');
+    const earlyGlm = earlyNetwork.find((request) => new URL(request.url).searchParams.get('id') === 'zai-coding-cn');
     check('F2.1', 'two cards are already painted while the slow provider is still pending', early.cards === 2, `${early.cards} card(s) at page t=${early.at} ms`);
     check('F2.2', 'the painted cards are DeepSeek and Kimi Code', titled(early.titles, 'DeepSeek') && titled(early.titles, 'Kimi Code') && !titled(early.titles, 'GLM Coding Plan'), JSON.stringify(early.titles));
     check('F2.3', 'the GLM slot is still a skeleton', early.skeletons === 1, `${early.skeletons} skeleton(s)`);
@@ -358,7 +358,7 @@ async function standinProgressive() {
     ab(session, ['wait', '--fn', "document.querySelectorAll('.card').length === 3"], { timeout: 30_000 });
     const settledShot = shoot(session, '82-progressive-settled-3cards.png');
     const settled = evalJson(session, PAGE_STATE_SCRIPT);
-    const settledGlm = providerRequests(requests(session, 'usage-board/api')).find((request) => new URL(request.url).searchParams.get('id') === 'glm');
+    const settledGlm = providerRequests(requests(session, 'usage-board/api')).find((request) => new URL(request.url).searchParams.get('id') === 'zai-coding-cn');
     check('F3.1', 'once its upstream answers the slow provider gets its own card', settled.cards === 3 && settled.skeletons === 0, `${settled.cards} card(s), ${settled.skeletons} skeleton(s) at page t=${settled.at} ms`);
     check('F3.2', 'all three cards are present and titled', ['DeepSeek', 'GLM Coding Plan', 'Kimi Code'].every((name) => titled(settled.titles, name)), JSON.stringify(settled.titles));
     check('F3.3', 'the settled GLM card carries real quota numbers', /套餐/.test(settled.text) && /\d+(\.\d+)?%/.test(settled.text), settled.text.slice(0, 240));

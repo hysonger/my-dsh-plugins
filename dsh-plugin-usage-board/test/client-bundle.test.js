@@ -38,7 +38,7 @@ const NS = "usageBoard";
 const PANEL_ID = "usage-board";
 
 /** Known provider ids, in display order, mirroring the shared protocol. */
-const PROVIDER_IDS = ["deepseek", "glm", "kimi", "opencode-go", "openai-codex"];
+const PROVIDER_IDS = ["deepseek-account", "zai-coding-cn", "kimi-coding", "opencode-go", "openai-codex"];
 
 /** The URL the panel must use for one provider's envelope. */
 const providerUrl = (id) => `${PROVIDER_PATH}?${PROVIDER_QUERY_PARAM}=${encodeURIComponent(id)}`;
@@ -55,9 +55,9 @@ const requestsFor = (renderer, id) => renderer.requests.filter((request) => requ
  * behaves like the real host, which always answers with a row per requested id.
  */
 const PROVIDER_LABELS = {
-  "deepseek": "DeepSeek",
-  "glm": "GLM Coding Plan",
-  "kimi": "Kimi Code",
+  "deepseek-account": "DeepSeek",
+  "zai-coding-cn": "GLM Coding Plan",
+  "kimi-coding": "Kimi Code",
   "opencode-go": "OpenCode Go",
   "openai-codex": "OpenAI Codex",
 };
@@ -411,7 +411,7 @@ function skeletonIds(tree) {
  *   - `body`: envelope every synthetic one-row answer is narrowed from.
  *   - `ok`/`status`/`reject`/`hold`: global response controls. `reject` and
  *     `hold` also accept an array of provider ids to target them independently.
- *   - `providers`: per-provider overrides, e.g. `{ "glm": { hold: true } }`.
+ *   - `providers`: per-provider overrides, e.g. `{ "zai-coding-cn": { hold: true } }`.
  *   - `storage`: sessionStorage stand-in (`null` for "no storage at all").
  *   - `browser`: add a fake `document`, IntersectionObserver and clock so the
  *     auto-refresh gate becomes drivable.
@@ -482,7 +482,7 @@ function createRenderer(options = {}) {
       balances: [],
     };
     const body = {
-      protocolVersion: typeof source.protocolVersion === "number" ? source.protocolVersion : 1,
+      protocolVersion: typeof source.protocolVersion === "number" ? source.protocolVersion : 2,
       generatedAt: typeof source.generatedAt === "number" ? source.generatedAt : nowMs,
       ok: row.status === "ok",
       ttlMs: typeof source.ttlMs === "number" ? source.ttlMs : 60_000,
@@ -998,15 +998,17 @@ function loadComposerUnit() {
 
 test("composer routes map exact DSH provider ids and never guess by name", () => {
   const unit = loadComposerUnit();
-  assert.equal(unit.usageProviderForRoute("deepseek-account"), "deepseek");
-  assert.equal(unit.usageProviderForRoute("deepseek-official"), "deepseek");
-  assert.equal(unit.usageProviderForRoute("kimi-coding"), "kimi");
-  assert.equal(unit.usageProviderForRoute("zai"), "glm");
-  assert.equal(unit.usageProviderForRoute("zai-coding-cn"), "glm");
+  assert.equal(unit.usageProviderForRoute("deepseek-account"), "deepseek-account");
+  assert.equal(unit.usageProviderForRoute("deepseek-official"), "deepseek-account");
+  assert.equal(unit.usageProviderForRoute("kimi-coding"), "kimi-coding");
+  assert.equal(unit.usageProviderForRoute("zai"), "zai-coding-cn");
+  assert.equal(unit.usageProviderForRoute("zai-coding-cn"), "zai-coding-cn");
   assert.equal(unit.usageProviderForRoute("opencode-go"), "opencode-go");
   // Deliberate exclusion: Codex Connect already owns the GPT quota ring in the
   // same composer slot, so the board must not render a second one.
   assert.equal(unit.usageProviderForRoute("openai-codex"), null);
+  // The pre-0.9 shorthand must never resolve: it was never a DSH route, and
+  // accepting it would re-open the mis-dispatch this rename closed.
   for (const route of ["openai", "deepseek", "glm", "kimi", "anthropic", "", null, undefined]) {
     assert.equal(unit.usageProviderForRoute(route), null, `${String(route)} must stay unsupported`);
   }
@@ -1036,8 +1038,8 @@ test("the compact trigger prefers the five-hour window regardless of row order",
   const window = (id, percent) => ({ id, percent, derivedPercent: percent, used: 1, limit: 10 });
   const provider = (windows) => ({ windows });
   assert.equal(
-    unit.primaryUsageWindow(provider([window("glm.weekly", 20), window("glm.5h", 40)])).id,
-    "glm.5h",
+    unit.primaryUsageWindow(provider([window("zai-coding-cn.weekly", 20), window("zai-coding-cn.5h", 40)])).id,
+    "zai-coding-cn.5h",
   );
   assert.equal(
     unit.primaryUsageWindow(provider([window("custom.a", 30), window("custom.b", 50)])).id,
@@ -1155,7 +1157,7 @@ function createComposerRenderer(options = {}) {
     status: options.status ?? 200,
     reject: options.reject ?? false,
     hold: options.hold ?? false,
-    body: options.body ?? { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [] },
+    body: options.body ?? { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [] },
   };
 
   const providerResponse = (id, sourceBody) => {
@@ -1171,7 +1173,7 @@ function createComposerRenderer(options = {}) {
       balances: [],
     };
     const body = {
-      protocolVersion: typeof source.protocolVersion === "number" ? source.protocolVersion : 1,
+      protocolVersion: typeof source.protocolVersion === "number" ? source.protocolVersion : 2,
       generatedAt: typeof source.generatedAt === "number" ? source.generatedAt : nowMs,
       ok: row.status === "ok",
       ttlMs: typeof source.ttlMs === "number" ? source.ttlMs : 60_000,
@@ -1370,14 +1372,14 @@ function createComposerRenderer(options = {}) {
 
 /** A one-provider GLM row with two quota windows. */
 const COMPOSER_GLM_ROW = {
-  id: "glm",
+  id: "zai-coding-cn",
   label: "GLM Coding Plan",
   status: "ok",
   messageKey: null,
   plan: "GLM Coding Lite",
   windows: [
-    { id: "glm.5h", labelKey: "glm.5h", unit: "3", limit: 2000, used: 656, remaining: 1343, percent: 32, derivedPercent: 32.8, resetAt: 0, note: null },
-    { id: "glm.weekly", labelKey: "glm.weekly", unit: "6", limit: 10000, used: 5831, remaining: 4168, percent: 58, derivedPercent: 58.3, resetAt: 0, note: null },
+    { id: "zai-coding-cn.5h", labelKey: "zai-coding-cn.5h", unit: "3", limit: 2000, used: 656, remaining: 1343, percent: 32, derivedPercent: 32.8, resetAt: 0, note: null },
+    { id: "zai-coding-cn.weekly", labelKey: "zai-coding-cn.weekly", unit: "6", limit: 10000, used: 5831, remaining: 4168, percent: 58, derivedPercent: 58.3, resetAt: 0, note: null },
   ],
   balances: [],
   account: null,
@@ -1388,10 +1390,10 @@ const COMPOSER_GLM_ROW = {
 
 test("the composer strip requests only the selected provider and renders its ring", async () => {
   const renderer = createComposerRenderer({
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
   });
   const tree = await renderer.render();
-  assert.deepEqual(renderer.requests.map((entry) => entry.id), ["glm"]);
+  assert.deepEqual(renderer.requests.map((entry) => entry.id), ["zai-coding-cn"]);
   assert.equal(renderer.loadCalls.count >= 1, true);
 
   const trigger = findByClass(tree, "ub-composer-trigger");
@@ -1405,7 +1407,7 @@ test("the composer strip requests only the selected provider and renders its rin
 
 test("the popover lists every window as a ring and keeps last-good numbers on failure", async () => {
   const renderer = createComposerRenderer({
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
   });
   await renderer.render();
   const opened = await renderer.hover();
@@ -1423,7 +1425,7 @@ test("the popover lists every window as a ring and keeps last-good numbers on fa
 
 test("manual refresh forces only the selected provider", async () => {
   const renderer = createComposerRenderer({
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
   });
   await renderer.render();
   await renderer.hover();
@@ -1432,25 +1434,25 @@ test("manual refresh forces only the selected provider", async () => {
   button.props.onClick();
   await renderer.settle(4);
   const posts = renderer.requests.filter((entry) => entry.method === "POST");
-  assert.deepEqual(posts.map((entry) => entry.id), ["glm"]);
-  assert.ok(renderer.requests.every((entry) => entry.id === "glm"), "no other provider may be read");
+  assert.deepEqual(posts.map((entry) => entry.id), ["zai-coding-cn"]);
+  assert.ok(renderer.requests.every((entry) => entry.id === "zai-coding-cn"), "no other provider may be read");
 });
 
 test("a stale answer earns exactly one bounded follow-up for the same provider", async () => {
   const renderer = createComposerRenderer({
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, stale: true, providers: [COMPOSER_GLM_ROW] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, stale: true, providers: [COMPOSER_GLM_ROW] },
   });
   await renderer.render();
   assert.equal(renderer.requests.length, 1);
   await renderer.advance(1500);
-  assert.deepEqual(renderer.requests.map((entry) => entry.id), ["glm", "glm"]);
+  assert.deepEqual(renderer.requests.map((entry) => entry.id), ["zai-coding-cn", "zai-coding-cn"]);
   await renderer.advance(10_000);
   assert.equal(renderer.requests.length, 2, "the follow-up itself must not schedule another read");
 });
 
 test("a not-configured provider states that fact instead of drawing a quota ring", async () => {
   const row = {
-    id: "glm",
+    id: "zai-coding-cn",
     label: "GLM Coding Plan",
     status: "not-configured",
     message: "No credential is configured for this service.",
@@ -1465,7 +1467,7 @@ test("a not-configured provider states that fact instead of drawing a quota ring
     latencyMs: 0,
   };
   const renderer = createComposerRenderer({
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [row] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [row] },
   });
   const tree = await renderer.render();
   assert.equal(findByClass(tree, "ub-composer-ring"), null);
@@ -1476,7 +1478,7 @@ test("a not-configured provider states that fact instead of drawing a quota ring
 
 test("the popover opens by hover, pins by click, and closes on Escape or outside pointer", async () => {
   const renderer = createComposerRenderer({
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
   });
   await renderer.render();
   assert.equal(findByClass(renderer.tree, "ub-composer-popover"), null);
@@ -1512,7 +1514,7 @@ test("an unsupported route hides the strip entirely without any request", async 
       pending: null,
       error: null,
     },
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [] },
   });
   const tree = await renderer.render();
   assert.equal(renderer.requests.length, 0, "an unsupported route must not read another provider's data");
@@ -1523,16 +1525,16 @@ test("a projection-only session still resolves its provider", async () => {
   const renderer = createComposerRenderer({
     directory: { current: null, groups: [], failures: [], status: "loading", pending: null, error: null },
     projection: { modelSelection: { next: { provider: "kimi-coding", model: "k3" }, lastUsed: null } },
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [] },
   });
   const tree = await renderer.render();
-  assert.deepEqual(renderer.requests.map((entry) => entry.id), ["kimi"]);
+  assert.deepEqual(renderer.requests.map((entry) => entry.id), ["kimi-coding"]);
   assert.equal(findByClass(tree, "ub-composer-route").props.children, "Kimi Code");
 });
 
 test("DeepSeek shows a balance instead of inventing a quota ring", async () => {
   const row = {
-    id: "deepseek",
+    id: "deepseek-account",
     label: "DeepSeek",
     status: "ok",
     messageKey: null,
@@ -1554,7 +1556,7 @@ test("DeepSeek shows a balance instead of inventing a quota ring", async () => {
       pending: null,
       error: null,
     },
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [row] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [row] },
   });
   const tree = await renderer.render();
   assert.equal(findByClass(tree, "ub-composer-ring"), null);
@@ -1671,7 +1673,7 @@ test("composer applies JS coordinate fallback only when CSS Anchor Positioning i
   let anchorTop = 740;
   let anchorBottom = 768;
   const rendererFallback = createComposerRenderer({
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
     window: winUnsupported,
     CSS: { supports: (prop) => prop === "position-anchor" }, // Missing anchor(top) & position-try-fallbacks
     decorateElement(el) {
@@ -1713,7 +1715,7 @@ test("composer applies JS coordinate fallback only when CSS Anchor Positioning i
   // 2. Native CSS Anchor Positioning engine: keeps only positionAnchor without inline coordinate overrides.
   const winNative = createStubWindow();
   const rendererNative = createComposerRenderer({
-    body: { protocolVersion: 1, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
+    body: { protocolVersion: 2, generatedAt: 0, ttlMs: 60_000, providers: [COMPOSER_GLM_ROW] },
     window: winNative,
     CSS: { supports: () => true },
     decorateElement(el) {
@@ -1790,24 +1792,24 @@ test("the 5-hour windows print the exact local reset clock time", () => {
 
   // A 5-hour window gets BOTH the exact instant and the countdown; every other
   // window keeps the compact countdown it had.
-  const fiveHour = { id: "glm.5h", unit: 3, resetAt: at(15, 0) };
-  const weekly = { id: "glm.weekly", unit: 6, resetAt: at(15, 0) };
+  const fiveHour = { id: "zai-coding-cn.5h", unit: 3, resetAt: at(15, 0) };
+  const weekly = { id: "zai-coding-cn.weekly", unit: 6, resetAt: at(15, 0) };
   assert.equal(unit.windowResetText(t, fiveHour, now), "15:00 重置（5 小时后）");
   assert.equal(unit.windowResetText(t, weekly, now), "5 小时后重置");
-  assert.equal(unit.windowResetText(t, { id: "kimi.5h", resetAt: at(15, 0) }, now), "15:00 重置（5 小时后）");
+  assert.equal(unit.windowResetText(t, { id: "kimi-coding.5h", resetAt: at(15, 0) }, now), "15:00 重置（5 小时后）");
   assert.equal(unit.windowResetText(t, fiveHour, at(15, 0) + 1), "即将重置");
-  assert.equal(unit.windowResetText(t, { id: "glm.5h", resetAt: null }, now), null);
+  assert.equal(unit.windowResetText(t, { id: "zai-coding-cn.5h", resetAt: null }, now), null);
 
   // Classification behind that decision: stable ids first, provider unit codes
   // as the fallback for a row shaped by an older host.
-  assert.equal(unit.isFiveHourWindow({ id: "glm.5h" }), true);
-  assert.equal(unit.isFiveHourWindow({ id: "kimi.5h" }), true);
+  assert.equal(unit.isFiveHourWindow({ id: "zai-coding-cn.5h" }), true);
+  assert.equal(unit.isFiveHourWindow({ id: "kimi-coding.5h" }), true);
   assert.equal(unit.isFiveHourWindow({ id: "opencode-go.5h" }), true);
   assert.equal(unit.isFiveHourWindow({ id: "openai-codex.5h" }), true);
   assert.equal(unit.isFiveHourWindow({ id: "x", unit: 3 }), true);
   assert.equal(unit.isFiveHourWindow({ id: "x", unit: "5h" }), true);
-  assert.equal(unit.isFiveHourWindow({ id: "glm.weekly", unit: 6 }), false);
-  assert.equal(unit.isFiveHourWindow({ id: "kimi.weekly" }), false);
+  assert.equal(unit.isFiveHourWindow({ id: "zai-coding-cn.weekly", unit: 6 }), false);
+  assert.equal(unit.isFiveHourWindow({ id: "kimi-coding.weekly" }), false);
   assert.equal(unit.isFiveHourWindow({ id: "opencode-go.weekly" }), false);
   assert.equal(unit.isFiveHourWindow({ id: "openai-codex.weekly" }), false);
   assert.equal(unit.isFiveHourWindow(null), false);
@@ -1822,10 +1824,10 @@ test("the 5-hour windows print the exact local reset clock time", () => {
 test("window labels resolve through labelKey, then id, then the provider unit", () => {
   const unit = loadPanelUnit();
   const t = translateSeat(unit.zh);
-  assert.equal(unit.windowLabel(t, { id: "glm.5h", labelKey: null, unit: null }), "5 小时窗口");
-  assert.equal(unit.windowLabel(t, { id: "x", labelKey: "glm.weekly", unit: null }), "每周窗口");
+  assert.equal(unit.windowLabel(t, { id: "zai-coding-cn.5h", labelKey: null, unit: null }), "5 小时窗口");
+  assert.equal(unit.windowLabel(t, { id: "x", labelKey: "zai-coding-cn.weekly", unit: null }), "每周窗口");
   assert.equal(unit.windowLabel(t, { id: "x", labelKey: null, unit: "6" }), "每周窗口");
-  assert.equal(unit.windowLabel(t, { id: "kimi.monthly", labelKey: null, unit: null }), "每月窗口");
+  assert.equal(unit.windowLabel(t, { id: "kimi-coding.monthly", labelKey: null, unit: null }), "每月窗口");
   assert.equal(unit.windowLabel(t, { id: "custom.window", labelKey: null, unit: null }), "custom window");
 });
 
@@ -1852,11 +1854,11 @@ test("normalizeProvider survives an empty or hostile row", () => {
 test("normalizeProvider fills a window's derived fields exactly once", () => {
   const unit = loadPanelUnit();
   const row = unit.normalizeProvider({
-    id: "glm",
+    id: "zai-coding-cn",
     label: "GLM",
     status: "ok",
     plan: "lite",
-    windows: [{ id: "glm.5h", unit: 3, number: 5, limit: 10, used: 3.5, resetAt: 1_700_000_000_000 }],
+    windows: [{ id: "zai-coding-cn.5h", unit: 3, number: 5, limit: 10, used: 3.5, resetAt: 1_700_000_000_000 }],
     balances: [{ currency: "USD", available: 12, bonus: 2, totalSpent: 40 }],
     meta: { host: "open.bigmodel.cn" },
     account: { masked: "hy****er@example.com" },
@@ -1867,7 +1869,7 @@ test("normalizeProvider fills a window's derived fields exactly once", () => {
   assert.equal(row.windows[0].percent, 35);
   assert.equal(row.windows[0].derivedPercent, 35);
   assert.equal(row.windows[0].remaining, 6.5);
-  assert.equal(row.windows[0].labelKey, "glm.5h");
+  assert.equal(row.windows[0].labelKey, "zai-coding-cn.5h");
   assert.equal(row.balances[0].currency, "USD");
   assert.equal(row.balances[0].available, 12);
   assert.deepEqual([...unit.collectHosts([row, row])], ["open.bigmodel.cn"]);
@@ -1878,7 +1880,7 @@ test("a snapshot's derived ok flag and ttl behave", () => {
   const unit = loadPanelUnit();
   const empty = unit.normalizeSnapshot({ providers: [] });
   assert.equal(empty.ok, false);
-  assert.equal(empty.protocolVersion, 1);
+  assert.equal(empty.protocolVersion, 2);
   const mixed = unit.normalizeSnapshot({
     ttlMs: 1,
     providers: [
@@ -1895,7 +1897,7 @@ test("a snapshot's derived ok flag and ttl behave", () => {
 
 test("the daily trend renders history, tolerates nulls and never fabricates a scale", () => {
   const unit = loadPanelUnit();
-  const absent = unit.normalizeProvider({ id: "glm", label: "GLM", status: "ok", meta: { host: "api.z.ai" } });
+  const absent = unit.normalizeProvider({ id: "zai-coding-cn", label: "GLM", status: "ok", meta: { host: "api.z.ai" } });
   assert.equal(unit.providerTrend(absent), null, "a provider without meta.dailyUsage gets no chart");
 
   const empty = unit.normalizeProvider({
@@ -2030,16 +2032,16 @@ test("failures describe themselves without a stack trace", () => {  const unit =
 /** A minimal valid envelope for the storage tests. */
 function storedEnvelope(overrides = {}) {
   return {
-    protocolVersion: 1,
+    protocolVersion: 2,
     generatedAt: Date.now(),
     ok: true,
     ttlMs: 60_000,
     providers: [{
-      id: "glm",
+      id: "zai-coding-cn",
       label: "GLM Coding Plan",
       status: "ok",
       plan: "GLM Coding Lite",
-      windows: [{ id: "glm.5h", labelKey: "glm.5h", unit: 3, limit: 2000, used: 656, remaining: 1343, percent: 32, derivedPercent: 32.8 }],
+      windows: [{ id: "zai-coding-cn.5h", labelKey: "zai-coding-cn.5h", unit: 3, limit: 2000, used: 656, remaining: 1343, percent: 32, derivedPercent: 32.8 }],
       balances: [],
     }],
     ...overrides,
@@ -2058,7 +2060,7 @@ test("(a) a snapshot restored from sessionStorage paints in the FIRST frame, wit
   assert.match(firstText, /GLM Coding Lite/);
   // Providers the cache does not carry get their own skeletons, not one global
   // loading paragraph: the panel says which services are still coming.
-  assert.deepEqual(skeletonIds(first), ["deepseek", "kimi", "opencode-go", "openai-codex"]);
+  assert.deepEqual(skeletonIds(first), ["deepseek-account", "kimi-coding", "opencode-go", "openai-codex"]);
   assert.ok(!firstText.includes("正在读取用量数据"), "a restored snapshot must not show the loading copy");
   assert.equal(findByClass(first, "ub-root").props["data-phase"], "ready");
   // One revalidation read per provider is still allowed to be in flight — the
@@ -2092,19 +2094,19 @@ function visibilityRow(id, status, extra = {}) {
 test("(a3) an unconfigured provider owns no card and no skeleton", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: false,
       ttlMs: 60_000,
       providers: [
-        visibilityRow("deepseek", "ok"),
-        visibilityRow("glm", "not-configured"),
-        visibilityRow("kimi", "ok"),
+        visibilityRow("deepseek-account", "ok"),
+        visibilityRow("zai-coding-cn", "not-configured"),
+        visibilityRow("kimi-coding", "ok"),
         visibilityRow("opencode-go", "ok"),
       ],
     },
   });
   const tree = await renderer.render();
-  assert.deepEqual(cardIds(tree), ["deepseek", "kimi", "opencode-go", "openai-codex"]);
+  assert.deepEqual(cardIds(tree), ["deepseek-account", "kimi-coding", "opencode-go", "openai-codex"]);
   assert.deepEqual(skeletonIds(tree), []);
   assert.ok(
     !treeText(tree).includes("GLM Coding Plan"),
@@ -2114,13 +2116,13 @@ test("(a3) an unconfigured provider owns no card and no skeleton", async () => {
   // The row is still cached: the next mount knows to hide it immediately
   // instead of flashing a skeleton while it asks again.
   const stored = JSON.parse(renderer.storage.getItem(renderer.storeKey));
-  assert.ok(stored.providers.some((row) => row.id === "glm"));
+  assert.ok(stored.providers.some((row) => row.id === "zai-coding-cn"));
 });
 
 test("(a4) a board whose every provider is unconfigured shows the empty state", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: false,
       ttlMs: 60_000,
       providers: PROVIDER_IDS.map((id) => visibilityRow(id, "not-configured")),
@@ -2139,7 +2141,7 @@ test("(a4) a board whose every provider is unconfigured shows the empty state", 
 test("(a5) a percent-only window prints its percentage, not a fabricated fraction", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [visibilityRow("opencode-go", "ok", {
@@ -2165,7 +2167,7 @@ test("(b) a corrupt or wrong-version stored payload falls back to loading withou
   for (const [label, raw] of [
     ["unparseable JSON", "{not json at all"],
     ["not an envelope", JSON.stringify({ hello: "world" })],
-    ["providers is not an array", JSON.stringify({ protocolVersion: 1, providers: "nope" })],
+    ["providers is not an array", JSON.stringify({ protocolVersion: 2, providers: "nope" })],
     ["a JSON scalar", JSON.stringify(42)],
     ["null", "null"],
     ["empty string", ""],
@@ -2188,7 +2190,7 @@ test("(b2) a corrupt stored payload is replaced once a real answer arrives", asy
   // The good merged answer is written back for the next visit: one row for
   // every provider the host answered for (the fixture only spells out GLM).
   const stored = JSON.parse(renderer.storage.getItem(renderer.storeKey));
-  assert.equal(stored.protocolVersion, 1);
+  assert.equal(stored.protocolVersion, 2);
   assert.deepEqual(stored.providers.map((row) => row.id), PROVIDER_IDS);
 });
 
@@ -2201,7 +2203,7 @@ test("(c) an in-flight refresh keeps the previous numbers on screen", async () =
   assert.match(whileBusy, /32\.8%/, "the previous numbers must survive an in-flight request");
   assert.ok(!whileBusy.includes("正在读取用量数据"));
   assert.match(whileBusy, /正在刷新…/, "busy is expressed on the freshness line, not by blanking the body");
-  assert.deepEqual(skeletonIds(renderer.mount()), ["deepseek", "kimi", "opencode-go", "openai-codex"], "only the uncached providers are still loading");
+  assert.deepEqual(skeletonIds(renderer.mount()), ["deepseek-account", "kimi-coding", "opencode-go", "openai-codex"], "only the uncached providers are still loading");
   const button = findByClass(renderer.mount(), "ub-refresh");
   assert.equal(button.props.disabled, true, "the busy state lives on the header control");
   assert.equal(button.props["aria-busy"], "true");
@@ -2217,11 +2219,11 @@ test("(c2) a failing background refresh keeps the restored numbers and adds the 
   assert.match(text, /刷新失败/);
   assert.equal(findByClass(tree, "ub-root").props["data-phase"], "ready");
   assert.deepEqual(cardIds(tree), PROVIDER_IDS, "every provider keeps its slot on a refresh failure");
-  assert.equal(findCard(tree, "glm").props["data-status"], "ok", "the restored row is still rendered");
+  assert.equal(findCard(tree, "zai-coding-cn").props["data-status"], "ok", "the restored row is still rendered");
   // A provider with no old numbers gets its own local failure card instead of
   // one board-wide error: the failed read must not blank the working providers.
-  assert.equal(findCard(tree, "deepseek").props["data-status"], "network-error");
-  assert.match(treeText(findCard(tree, "deepseek")), /无法连接实例的用量服务/);
+  assert.equal(findCard(tree, "deepseek-account").props["data-status"], "network-error");
+  assert.match(treeText(findCard(tree, "deepseek-account")), /无法连接实例的用量服务/);
 });
 
 test("(d) a stale answer earns exactly one follow-up read per provider, and never becomes a poll", async () => {
@@ -2275,10 +2277,10 @@ test("(d2) a fresh answer after the follow-up replaces the cached numbers in pla
     body: storedEnvelope({
       stale: false,
       providers: [{
-        id: "glm",
+        id: "zai-coding-cn",
         label: "GLM Coding Plan",
         status: "ok",
-        windows: [{ id: "glm.5h", labelKey: "glm.5h", limit: 2000, used: 1000, remaining: 1000, percent: 50, derivedPercent: 50 }],
+        windows: [{ id: "zai-coding-cn.5h", labelKey: "zai-coding-cn.5h", limit: 2000, used: 1000, remaining: 1000, percent: 50, derivedPercent: 50 }],
         balances: [],
       }],
     }),
@@ -2521,13 +2523,13 @@ test("(e) storage being unavailable never breaks the panel", async () => {
 /** A three-provider envelope with distinct, assertable numbers on every card. */
 function fullEnvelope() {
   return {
-    protocolVersion: 1,
+    protocolVersion: 2,
     generatedAt: 1_700_000_000_000,
     ok: true,
     ttlMs: 60_000,
     providers: [
       {
-        id: "deepseek",
+        id: "deepseek-account",
         label: "DeepSeek",
         status: "ok",
         windows: [],
@@ -2535,17 +2537,17 @@ function fullEnvelope() {
         meta: { host: "platform.deepseek.com" },
       },
       {
-        id: "glm",
+        id: "zai-coding-cn",
         label: "GLM Coding Plan",
         status: "ok",
-        windows: [{ id: "glm.5h", labelKey: "glm.5h", limit: 2000, used: 656, remaining: 1343 }],
+        windows: [{ id: "zai-coding-cn.5h", labelKey: "zai-coding-cn.5h", limit: 2000, used: 656, remaining: 1343 }],
         balances: [],
       },
       {
-        id: "kimi",
+        id: "kimi-coding",
         label: "Kimi Code",
         status: "ok",
-        windows: [{ id: "kimi.5h", labelKey: "kimi.5h", limit: 100, used: 36, remaining: 64 }],
+        windows: [{ id: "kimi-coding.5h", labelKey: "kimi-coding.5h", limit: 100, used: 36, remaining: 64 }],
         balances: [],
       },
     ],
@@ -2553,14 +2555,14 @@ function fullEnvelope() {
 }
 
 test("(p1) a slow provider holds back only its own card, never the other providers", async () => {
-  const renderer = createRenderer({ hold: ["glm"], body: fullEnvelope() });
+  const renderer = createRenderer({ hold: ["zai-coding-cn"], body: fullEnvelope() });
   const tree = await renderer.render();
   const text = treeText(tree);
   assert.match(text, /¥27\.75/, "the fast providers must paint without waiting for the slow one");
   assert.match(text, /36\.0%/, "every provider that answered is already on screen");
   assert.ok(!text.includes("656 / 2,000"), "the held provider's numbers must not be invented");
-  assert.deepEqual(skeletonIds(tree), ["glm"], "the slow provider keeps its own skeleton");
-  assert.equal(findCard(tree, "deepseek").props["data-status"], "ok");
+  assert.deepEqual(skeletonIds(tree), ["zai-coding-cn"], "the slow provider keeps its own skeleton");
+  assert.equal(findCard(tree, "deepseek-account").props["data-status"], "ok");
   assert.equal(findByClass(tree, "ub-root").props["data-phase"], "ready");
   assert.deepEqual(requestIds(renderer), PROVIDER_IDS, "one concurrent read per provider");
   for (const id of PROVIDER_IDS) {
@@ -2569,7 +2571,7 @@ test("(p1) a slow provider holds back only its own card, never the other provide
   }
 
   // The slow provider's response finally lands: only its card changes.
-  renderer.release("glm");
+  renderer.release("zai-coding-cn");
   const after = await renderer.settle();
   assert.match(treeText(after), /32\.8%/, "the released provider paints its own card");
   assert.match(treeText(after), /656 \/ 2,000/);
@@ -2583,13 +2585,13 @@ test("(p2) a failed or timed-out provider read keeps the other cards and stays l
     ["a rejected read", { reject: true }, /无法连接实例的用量服务/],
     ["a timed-out read", { reject: "timeout" }, /请求超时/],
   ]) {
-    const renderer = createRenderer({ body: fullEnvelope(), providers: { glm: override } });
+    const renderer = createRenderer({ body: fullEnvelope(), providers: { "zai-coding-cn": override } });
     const tree = await renderer.render();
     const text = treeText(tree);
     assert.match(text, /¥27\.75/, label);
     assert.match(text, /36\.0%/, label);
     assert.ok(!text.includes("32.8%"), `${label}: a failed provider must not fabricate numbers`);
-    const glmCard = findCard(tree, "glm");
+    const glmCard = findCard(tree, "zai-coding-cn");
     assert.ok(glmCard !== null, `${label}: the failed provider keeps its slot`);
     assert.equal(glmCard.props["data-status"], "network-error", label);
     assert.match(treeText(glmCard), expected, label);
@@ -2609,8 +2611,8 @@ test("(p3) a refresh replaces only the provider row that changed", async () => {
   // unchanged, so any change to their cards would be a merge bug.
   const updated = fullEnvelope();
   updated.generatedAt = 1_700_000_100_000;
-  updated.providers = updated.providers.map((row) => (row.id === "glm"
-    ? { ...row, windows: [{ id: "glm.5h", labelKey: "glm.5h", limit: 2000, used: 1000, remaining: 1000 }] }
+  updated.providers = updated.providers.map((row) => (row.id === "zai-coding-cn"
+    ? { ...row, windows: [{ id: "zai-coding-cn.5h", labelKey: "zai-coding-cn.5h", limit: 2000, used: 1000, remaining: 1000 }] }
     : row));
   renderer.setPayload({ body: updated });
 
@@ -2650,7 +2652,7 @@ test("(p4) an in-flight refresh never blanks the numbers already on screen", asy
   assert.match(text, /36\.0%/);
   assert.match(text, /正在刷新…/, "busy is said in the header, not by emptying the cards");
   assert.deepEqual(skeletonIds(tree), [], "a refresh must not turn loaded cards back into skeletons");
-  assert.equal(findCard(tree, "deepseek").props["data-status"], "ok");
+  assert.equal(findCard(tree, "deepseek-account").props["data-status"], "ok");
 
   // The answers land one provider at a time; each card keeps its own slot.
   for (const id of PROVIDER_IDS) {
@@ -2678,24 +2680,24 @@ test("provider slots keep PROVIDER_IDS first and append unknown restored rows", 
   };
   // A cache written by a build that knew one provider more than this one.
   view.providers.zeta = row("zeta");
-  view.providers.glm = row("glm");
+  view.providers["zai-coding-cn"] = row("zai-coding-cn");
   const slots = Array.from(unit.panelSlots(view), (slot) => `${slot.kind}:${slot.id}`);
-  assert.deepEqual(slots, ["skeleton:deepseek", "provider:glm", "skeleton:kimi", "skeleton:opencode-go", "skeleton:openai-codex", "provider:zeta"]);
-  assert.deepEqual(Array.from(unit.orderedProviders(view), (providerRow) => providerRow.id), ["glm", "zeta"]);
+  assert.deepEqual(slots, ["skeleton:deepseek-account", "provider:zai-coding-cn", "skeleton:kimi-coding", "skeleton:opencode-go", "skeleton:openai-codex", "provider:zeta"]);
+  assert.deepEqual(Array.from(unit.orderedProviders(view), (providerRow) => providerRow.id), ["zai-coding-cn", "zeta"]);
   // The merged cache envelope keeps that order and the protocol version.
   const envelope = plain(unit.mergedEnvelope(view));
-  assert.equal(envelope.protocolVersion, 1);
-  assert.deepEqual(envelope.providers.map((providerRow) => providerRow.id), ["glm", "zeta"]);
+  assert.equal(envelope.protocolVersion, 2);
+  assert.deepEqual(envelope.providers.map((providerRow) => providerRow.id), ["zai-coding-cn", "zeta"]);
 });
 
 test("providerRowOf accepts only the matching row of a one-provider envelope", () => {
   const unit = loadPanelUnit();
-  const body = { protocolVersion: 1, ok: true, ttlMs: 60_000, providers: [{ id: "glm", label: "GLM", status: "ok" }] };
-  assert.equal(unit.providerRowOf(body, "glm").id, "glm");
-  assert.equal(unit.providerRowOf(body, "kimi"), null, "a missing row is a shape failure, not a fabricated row");
-  assert.equal(unit.providerRowOf({ providers: "nope" }, "glm"), null);
-  assert.equal(unit.providerRowOf(null, "glm"), null);
-  assert.equal(unit.providerUrl("glm"), providerUrl("glm"));
+  const body = { protocolVersion: 2, ok: true, ttlMs: 60_000, providers: [{ id: "zai-coding-cn", label: "GLM", status: "ok" }] };
+  assert.equal(unit.providerRowOf(body, "zai-coding-cn").id, "zai-coding-cn");
+  assert.equal(unit.providerRowOf(body, "kimi-coding"), null, "a missing row is a shape failure, not a fabricated row");
+  assert.equal(unit.providerRowOf({ providers: "nope" }, "zai-coding-cn"), null);
+  assert.equal(unit.providerRowOf(null, "zai-coding-cn"), null);
+  assert.equal(unit.providerUrl("zai-coding-cn"), providerUrl("zai-coding-cn"));
   assert.equal(unit.providerUrl("a b"), `${PROVIDER_PATH}?${PROVIDER_QUERY_PARAM}=a%20b`);
 });
 
@@ -2703,25 +2705,25 @@ test("providerRowOf accepts only the matching row of a one-provider envelope", (
 
 test("an ok provider with no windows and no balances reads as an explanation, not an error", async () => {
   const renderer = createRenderer({
-    body: { protocolVersion: 1, ok: true, ttlMs: 60_000, providers: [{ id: "deepseek", label: "DeepSeek", status: "ok" }] },
+    body: { protocolVersion: 2, ok: true, ttlMs: 60_000, providers: [{ id: "deepseek-account", label: "DeepSeek", status: "ok" }] },
   });
   const tree = await renderer.render();
   const text = treeText(tree);
   assert.match(text, /该服务不提供用量窗口/);
   assert.ok(!text.includes("重试"), "an empty card must not offer a retry");
   assert.ok(!text.includes("error."), "no locale key leaked into the render");
-  assert.equal(findCard(tree, "deepseek").props["data-status"], "ok");
+  assert.equal(findCard(tree, "deepseek-account").props["data-status"], "ok");
   assert.equal(findByClass(tree, "ub-root").props["data-phase"], "ready");
 });
 
 test("a wallet-only provider explains itself and never calls the trend an allowance", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [{
-        id: "deepseek",
+        id: "deepseek-account",
         label: "DeepSeek",
         status: "ok",
         windows: [],
@@ -2741,11 +2743,11 @@ test("a wallet-only provider explains itself and never calls the trend an allowa
 test("a provider with a daily trend shows week/month history and drops the wallet-only note", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [{
-        id: "deepseek",
+        id: "deepseek-account",
         label: "DeepSeek",
         status: "ok",
         windows: [],
@@ -2776,7 +2778,7 @@ test("a provider with a daily trend shows week/month history and drops the walle
   assert.match(text, /10-01 → 10-03/);
   assert.match(text, /总消耗 ¥128\.25/);
   assert.ok(
-    !treeText(findCard(tree, "deepseek")).includes("不提供用量窗口"),
+    !treeText(findCard(tree, "deepseek-account")).includes("不提供用量窗口"),
     "the trend answers the question the note was covering",
   );
   assert.ok(!/近 \d+ 天消耗/.test(text), "the old single-total trend header is gone");
@@ -2819,10 +2821,10 @@ test("a non-2xx answer is reported with its status code and the retry control", 
 test("a window keeps the declared percent and the derived percent apart", () => {
   const unit = loadPanelUnit();
   const row = unit.normalizeProvider({
-    id: "glm",
+    id: "zai-coding-cn",
     label: "GLM",
     status: "ok",
-    windows: [{ id: "glm.5h", limit: 2000, used: 656, percent: 32 }],
+    windows: [{ id: "zai-coding-cn.5h", limit: 2000, used: 656, percent: 32 }],
   });
   // GLM declares 32 next to 656/2000, which is 32.8%: both survive normalization.
   assert.equal(row.windows[0].percent, 32, "the provider's declaration must stay available as a diagnostic");
@@ -2831,10 +2833,10 @@ test("a window keeps the declared percent and the derived percent apart", () => 
   // An older host that omits derivedPercent still gets the arithmetic, because
   // makeWindow computes it from the pair.
   const legacy = unit.normalizeProvider({
-    id: "kimi",
+    id: "kimi-coding",
     label: "Kimi",
     status: "ok",
-    windows: [{ id: "kimi.5h", limit: 100, used: 36, percent: 35.7 }],
+    windows: [{ id: "kimi-coding.5h", limit: 100, used: 36, percent: 35.7 }],
   });
   assert.equal(legacy.windows[0].percent, 35.7);
   assert.equal(legacy.windows[0].derivedPercent, 36);
@@ -2855,25 +2857,25 @@ test("a window keeps the declared percent and the derived percent apart", () => 
 test("the printed percentage matches the fraction beside it (D-3)", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [{
-        id: "glm",
+        id: "zai-coding-cn",
         label: "GLM Coding Plan",
         status: "ok",
         windows: [
-          { id: "glm.5h", labelKey: "glm.5h", unit: 3, number: 5, limit: 2000, used: 656, remaining: 1343, percent: 32, derivedPercent: 32.8 },
-          { id: "glm.weekly", labelKey: "glm.weekly", unit: 6, number: 1, limit: 10000, used: 5831, remaining: 4168, percent: 58, derivedPercent: 58.3 },
+          { id: "zai-coding-cn.5h", labelKey: "zai-coding-cn.5h", unit: 3, number: 5, limit: 2000, used: 656, remaining: 1343, percent: 32, derivedPercent: 32.8 },
+          { id: "zai-coding-cn.weekly", labelKey: "zai-coding-cn.weekly", unit: 6, number: 1, limit: 10000, used: 5831, remaining: 4168, percent: 58, derivedPercent: 58.3 },
         ],
         balances: [],
       }, {
-        id: "kimi",
+        id: "kimi-coding",
         label: "Kimi Code",
         status: "ok",
         windows: [
-          { id: "kimi.5h", labelKey: "kimi.5h", limit: 100, used: 36, remaining: 64, percent: 35.7, derivedPercent: 36 },
-          { id: "kimi.weekly", labelKey: "kimi.weekly", limit: 100, used: 43, remaining: 57, percent: 42.7, derivedPercent: 43 },
+          { id: "kimi-coding.5h", labelKey: "kimi-coding.5h", limit: 100, used: 36, remaining: 64, percent: 35.7, derivedPercent: 36 },
+          { id: "kimi-coding.weekly", labelKey: "kimi-coding.weekly", limit: 100, used: 43, remaining: 57, percent: 42.7, derivedPercent: 43 },
         ],
         balances: [],
       }],
@@ -2900,7 +2902,7 @@ test("an OpenAI Codex card shows its plan and both percent-only subscription win
   const renderer = createRenderer({
     now,
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [{
@@ -2985,7 +2987,7 @@ test("a known messageKey is translated, an unknown one falls back to the host pr
   const unit = loadPanelUnit();
   const t = translateSeat(unit.zh);
   const withKey = (key) => unit.normalizeProvider({
-    id: "glm",
+    id: "zai-coding-cn",
     label: "GLM",
     status: "unauthorized",
     messageKey: key,
@@ -3005,16 +3007,16 @@ test("a known messageKey is translated, an unknown one falls back to the host pr
   // Unrecognised key: the host's own sentence survives untranslated.
   assert.equal(unit.providerMessage(t, withKey("somethingBrandNew")), "The GLM credential was rejected by the provider.");
   // Nothing at all: the status word.
-  const bare = unit.normalizeProvider({ id: "glm", label: "GLM", status: "unauthorized" });
+  const bare = unit.normalizeProvider({ id: "zai-coding-cn", label: "GLM", status: "unauthorized" });
   assert.equal(unit.providerMessage(t, bare), "未授权");
   // Missing messageKey entirely with an English message still shows that message.
-  const noKey = unit.normalizeProvider({ id: "glm", label: "GLM", status: "upstream-error", message: "Upstream said 500." });
+  const noKey = unit.normalizeProvider({ id: "zai-coding-cn", label: "GLM", status: "upstream-error", message: "Upstream said 500." });
   assert.equal(unit.providerMessage(t, noKey), "Upstream said 500.");
 });
 
 test("messageKey survives normalization and noCodingPlan never reads as an expired credential", () => {
   const unit = loadPanelUnit();
-  const row = unit.normalizeProvider({ id: "glm", label: "GLM", status: "not-configured", messageKey: "noCodingPlan" });
+  const row = unit.normalizeProvider({ id: "zai-coding-cn", label: "GLM", status: "not-configured", messageKey: "noCodingPlan" });
   assert.equal(row.messageKey, "noCodingPlan");
   const t = translateSeat(unit.zh);
   const plan = unit.providerMessage(t, row);
@@ -3028,11 +3030,11 @@ test("messageKey survives normalization and noCodingPlan never reads as an expir
 test("a non-ok provider renders its explanation and diagnostic code", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: false,
       ttlMs: 60_000,
       providers: [{
-        id: "glm",
+        id: "zai-coding-cn",
         label: "GLM Coding Plan",
         status: "unauthorized",
         code: "401",
@@ -3045,7 +3047,7 @@ test("a non-ok provider renders its explanation and diagnostic code", async () =
   const text = treeText(tree);
   assert.match(text, /未授权/);
   assert.match(text, /401/);
-  const glmCard = findCard(tree, "glm");
+  const glmCard = findCard(tree, "zai-coding-cn");
   assert.equal(glmCard.props["data-status"], "unauthorized");
   assert.equal(findByClassIn(glmCard, "ub-pill").props["data-tone"], "danger");
 });
@@ -3053,17 +3055,17 @@ test("a non-ok provider renders its explanation and diagnostic code", async () =
 test("quota windows render a labelled bar, used/limit, remainder and reset countdown", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [{
-        id: "glm",
+        id: "zai-coding-cn",
         label: "GLM Coding Plan",
         status: "ok",
         plan: "GLM Coding Lite",
         windows: [{
-          id: "glm.5h",
-          labelKey: "glm.5h",
+          id: "zai-coding-cn.5h",
+          labelKey: "zai-coding-cn.5h",
           unit: 3,
           number: 5,
           limit: 2000,
@@ -3097,19 +3099,19 @@ test("quota windows render a labelled bar, used/limit, remainder and reset count
 test("the panel renders exactly ONE refresh control, and it is in the header", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [
         {
-          id: "deepseek",
+          id: "deepseek-account",
           label: "DeepSeek",
           status: "ok",
           windows: [],
           balances: [{ currency: "CNY", available: 27.75 }],
           meta: { host: "platform.deepseek.com" },
         },
-        { id: "glm", label: "GLM Coding Plan", status: "ok", windows: [{ id: "glm.5h", limit: 2000, used: 656 }], balances: [] },
+        { id: "zai-coding-cn", label: "GLM Coding Plan", status: "ok", windows: [{ id: "zai-coding-cn.5h", limit: 2000, used: 656 }], balances: [] },
       ],
     },
   });
@@ -3155,21 +3157,21 @@ test("the panel renders exactly ONE refresh control, and it is in the header", a
 test("a true 0% is data, not an absence: it prints 0.0% and draws an empty bar", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [{
-        id: "kimi",
+        id: "kimi-coding",
         label: "Kimi Code",
         status: "ok",
-        windows: [{ id: "kimi.5h", labelKey: "kimi.5h", limit: 100, used: 0, remaining: 100, percent: 0, derivedPercent: 0 }],
+        windows: [{ id: "kimi-coding.5h", labelKey: "kimi-coding.5h", limit: 100, used: 0, remaining: 100, percent: 0, derivedPercent: 0 }],
         balances: [],
       }, {
-        id: "glm",
+        id: "zai-coding-cn",
         label: "GLM Coding Plan",
         status: "ok",
         // No usable pair at all: the em dash is the only honest answer here.
-        windows: [{ id: "glm.5h", labelKey: "glm.5h", limit: null, used: null, percent: null, derivedPercent: null }],
+        windows: [{ id: "zai-coding-cn.5h", labelKey: "zai-coding-cn.5h", limit: null, used: null, percent: null, derivedPercent: null }],
         balances: [],
       }],
     },
@@ -3181,8 +3183,8 @@ test("a true 0% is data, not an absence: it prints 0.0% and draws an empty bar",
   assert.match(text, /剩余 100/);
   // Display order is the protocol's PROVIDER_IDS order, not the fixture order.
   assert.deepEqual(cardIds(tree), PROVIDER_IDS);
-  const kimiCard = findCard(tree, "kimi");
-  const glmCard = findCard(tree, "glm");
+  const kimiCard = findCard(tree, "kimi-coding");
+  const glmCard = findCard(tree, "zai-coding-cn");
   const kimiFill = findByClassIn(kimiCard, "ub-bar-fill");
   const glmFill = findByClassIn(glmCard, "ub-bar-fill");
   assert.equal(kimiFill.props.style.width, "0.0%");
@@ -3203,11 +3205,11 @@ test("a true 0% is data, not an absence: it prints 0.0% and draws an empty bar",
 test("a non-ok card shows Chinese copy for a known messageKey (D-5)", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: false,
       ttlMs: 60_000,
       providers: [{
-        id: "glm",
+        id: "zai-coding-cn",
         label: "GLM Coding Plan",
         status: "unauthorized",
         messageKey: "authRejected",
@@ -3216,7 +3218,7 @@ test("a non-ok card shows Chinese copy for a known messageKey (D-5)", async () =
         windows: [],
         balances: [],
       }, {
-        id: "kimi",
+        id: "kimi-coding",
         label: "Kimi Code",
         status: "upstream-error",
         messageKey: "noCodingPlan",
@@ -3247,11 +3249,11 @@ test("a thirty-point trend shows week/month totals and only the last seven bars"
   }
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [{
-        id: "deepseek",
+        id: "deepseek-account",
         label: "DeepSeek",
         status: "ok",
         windows: [],
@@ -3300,13 +3302,13 @@ test("the sidebar glyph renders at the size the sidebar asks for", () => {
 test("the wide main panel renders the standalone page's centred card grid", async () => {
   const renderer = createRenderer({
     body: {
-      protocolVersion: 1,
+      protocolVersion: 2,
       ok: true,
       ttlMs: 60_000,
       providers: [
-        { id: "deepseek", label: "DeepSeek", status: "ok", windows: [], balances: [{ currency: "CNY", available: 20 }] },
-        { id: "glm", label: "GLM Coding Plan", status: "ok", windows: [{ id: "glm.5h", limit: 100, used: 20 }], balances: [] },
-        { id: "kimi", label: "Kimi Code", status: "ok", windows: [{ id: "kimi.5h", limit: 100, used: 40 }], balances: [] },
+        { id: "deepseek-account", label: "DeepSeek", status: "ok", windows: [], balances: [{ currency: "CNY", available: 20 }] },
+        { id: "zai-coding-cn", label: "GLM Coding Plan", status: "ok", windows: [{ id: "zai-coding-cn.5h", limit: 100, used: 20 }], balances: [] },
+        { id: "kimi-coding", label: "Kimi Code", status: "ok", windows: [{ id: "kimi-coding.5h", limit: 100, used: 40 }], balances: [] },
       ],
     },
   });
@@ -3475,7 +3477,7 @@ const weekdayCalendar = {
 function billingBody(nowMs, options = {}) {
   const status = options.status ?? "ok";
   const provider = options.provider ?? {
-    id: "deepseek",
+    id: "deepseek-account",
     label: "DeepSeek",
     status,
     balances: status === "ok" ? [{ currency: "CNY", available: 43.38, bonus: 44.59, totalSpent: 163.84 }] : [],
@@ -3486,7 +3488,7 @@ function billingBody(nowMs, options = {}) {
     meta.pricing = createPricingSnapshot(nowMs, options.calendar === undefined ? weekdayCalendar : options.calendar);
   }
   return {
-    protocolVersion: 1,
+    protocolVersion: 2,
     ok: status === "ok",
     ttlMs: 60_000,
     providers: [{ ...provider, meta }],
@@ -3506,7 +3508,7 @@ test("the DeepSeek card reminds you which side of the peak the bill is on", asyn
   assert.ok(reminder !== null, "the reminder must render on the DeepSeek card");
   assert.equal(reminder.props["data-phase"], "peak");
   assert.match(reminder.props.title, /周一至周五 09:00–12:00、14:00–18:00/);
-  assert.equal(findByClass(tree, "ub-card").props["data-provider"], "deepseek");
+  assert.equal(findByClass(tree, "ub-card").props["data-provider"], "deepseek-account");
 });
 
 test("off-peak renders the valley pun, the 5折 chip and a rise countdown", async () => {
@@ -3545,7 +3547,7 @@ test("the reminder only ever appears on the DeepSeek card", async () => {
   const renderer = createRenderer({
     now,
     body: billingBody(now, {
-      provider: { id: "glm", label: "GLM Coding Plan", status: "ok", windows: [], balances: [] },
+      provider: { id: "zai-coding-cn", label: "GLM Coding Plan", status: "ok", windows: [], balances: [] },
     }),
   });
   const tree = await renderer.render();
@@ -3566,7 +3568,7 @@ test("the reminder survives a non-ok DeepSeek row: the list price is not account
     now,
     body: billingBody(now, {
       status: "unauthorized",
-      provider: { id: "deepseek", label: "DeepSeek", status: "unauthorized", code: "401", windows: [], balances: [] },
+      provider: { id: "deepseek-account", label: "DeepSeek", status: "unauthorized", code: "401", windows: [], balances: [] },
     }),
   });
   const tree = await renderer.render();

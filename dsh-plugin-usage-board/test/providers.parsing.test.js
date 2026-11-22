@@ -305,7 +305,7 @@ describe('glm adapter', () => {
   const key = { ZAI_CODING_CN_API_KEY: SECRETS.ZAI_CODING_CN_API_KEY };
 
   it('normalizes the live China-host payload', async () => {
-    const { snapshot, fetch } = await run('glm', { routes, secrets: key });
+    const { snapshot, fetch } = await run('zai-coding-cn', { routes, secrets: key });
 
     assert.equal(snapshot.status, 'ok');
     assert.equal(snapshot.message, null);
@@ -322,8 +322,8 @@ describe('glm adapter', () => {
     assert.equal(fetch.calls.length, 2, 'quota + subscription');
     assert.deepEqual(snapshot.windows, [
       {
-        id: 'glm.5h',
-        labelKey: 'glm.5h',
+        id: 'zai-coding-cn.5h',
+        labelKey: 'zai-coding-cn.5h',
         unit: 3,
         number: 5,
         limit: 2000,
@@ -335,8 +335,8 @@ describe('glm adapter', () => {
         note: null,
       },
       {
-        id: 'glm.weekly',
-        labelKey: 'glm.weekly',
+        id: 'zai-coding-cn.weekly',
+        labelKey: 'zai-coding-cn.weekly',
         unit: 6,
         number: 1,
         limit: 10000,
@@ -352,13 +352,13 @@ describe('glm adapter', () => {
   });
 
   it('sends the credential as a bearer token and never into the URL', async () => {
-    const { fetch } = await run('glm', { routes, secrets: key });
+    const { fetch } = await run('zai-coding-cn', { routes, secrets: key });
     assert.equal(fetch.calls[0].options.headers.Authorization, `Bearer ${SECRETS.ZAI_CODING_CN_API_KEY}`);
     assert.ok(!fetch.calls[0].url.includes(SECRETS.ZAI_CODING_CN_API_KEY));
   });
 
   it('falls back to api.z.ai when the China host rejects the key', async () => {
-    const { snapshot, fetch } = await run('glm', {
+    const { snapshot, fetch } = await run('zai-coding-cn', {
       routes: { ...routes, [GLM_CN_URL]: ok200(fixture('glm-auth-failed.json')) },
       secrets: key,
     });
@@ -370,7 +370,7 @@ describe('glm adapter', () => {
   });
 
   it('reports unauthorized when both hosts reject the credential', async () => {
-    const { snapshot } = await run('glm', {
+    const { snapshot } = await run('zai-coding-cn', {
       routes: { [GLM_CN_URL]: ok200(fixture('glm-auth-failed.json')), [GLM_INTL_URL]: ok200(fixture('glm-auth-failed.json')) },
       secrets: key,
     });
@@ -383,7 +383,7 @@ describe('glm adapter', () => {
 
   it('distinguishes "no Coding Plan" from an invalid credential', async () => {
     const noPlan = ok200(fixture('glm-no-coding-plan.json'));
-    const { snapshot } = await run('glm', { routes: { [GLM_CN_URL]: noPlan, [GLM_INTL_URL]: noPlan }, secrets: key });
+    const { snapshot } = await run('zai-coding-cn', { routes: { [GLM_CN_URL]: noPlan, [GLM_INTL_URL]: noPlan }, secrets: key });
     assert.equal(snapshot.status, 'upstream-error');
     assert.notEqual(snapshot.status, 'unauthorized');
     assert.equal(snapshot.code, 'code 500');
@@ -405,18 +405,18 @@ describe('glm adapter', () => {
         ],
       },
     };
-    const { snapshot } = await run('glm', { routes: { [GLM_CN_URL]: ok200(body), [GLM_SUBSCRIPTION_URL]: ok200(fixture('glm-subscription.json')) }, secrets: key });
+    const { snapshot } = await run('zai-coding-cn', { routes: { [GLM_CN_URL]: ok200(body), [GLM_SUBSCRIPTION_URL]: ok200(fixture('glm-subscription.json')) }, secrets: key });
 
     const byId = Object.fromEntries(snapshot.windows.map((window) => [window.id, window]));
-    assert.equal(byId['glm.weekly'].unit, 6, 'unit 6 is weekly even when it resets first');
-    assert.equal(byId['glm.weekly'].number, 7, 'unit 6 stays weekly with number 7');
-    assert.equal(byId['glm.weekly'].percent, 90);
-    assert.equal(byId['glm.weekly'].resetAt, 1791900000000);
-    assert.equal(byId['glm.5h'].unit, 3);
-    assert.equal(byId['glm.5h'].resetAt, 1791999999000);
+    assert.equal(byId['zai-coding-cn.weekly'].unit, 6, 'unit 6 is weekly even when it resets first');
+    assert.equal(byId['zai-coding-cn.weekly'].number, 7, 'unit 6 stays weekly with number 7');
+    assert.equal(byId['zai-coding-cn.weekly'].percent, 90);
+    assert.equal(byId['zai-coding-cn.weekly'].resetAt, 1791900000000);
+    assert.equal(byId['zai-coding-cn.5h'].unit, 3);
+    assert.equal(byId['zai-coding-cn.5h'].resetAt, 1791999999000);
     assert.deepEqual(
       snapshot.windows.map((window) => window.id),
-      ['glm.5h', 'glm.weekly'],
+      ['zai-coding-cn.5h', 'zai-coding-cn.weekly'],
       'display order is stable: 5h first',
     );
   });
@@ -427,10 +427,10 @@ describe('glm adapter', () => {
       success: true,
       data: { level: 'pro', limits: [{ type: 'CREDIT_LIMIT', unit: 7, usage: 50, currentValue: 5, remaining: 45 }] },
     };
-    const { snapshot } = await run('glm', { routes: { [GLM_CN_URL]: ok200(body), [GLM_SUBSCRIPTION_URL]: ok200({ code: 200, data: [] }) }, secrets: key });
+    const { snapshot } = await run('zai-coding-cn', { routes: { [GLM_CN_URL]: ok200(body), [GLM_SUBSCRIPTION_URL]: ok200({ code: 200, data: [] }) }, secrets: key });
     assert.equal(snapshot.status, 'ok');
     assert.equal(snapshot.windows.length, 1);
-    assert.equal(snapshot.windows[0].id, 'glm.unit.7');
+    assert.equal(snapshot.windows[0].id, 'zai-coding-cn.unit.7');
     assert.equal(snapshot.windows[0].percent, 10, 'percent is computed when the provider omits it');
     assert.equal(snapshot.windows[0].resetAt, null);
     assert.equal(snapshot.plan, 'pro', 'falls back to data.level when no subscription name is available');
@@ -439,13 +439,13 @@ describe('glm adapter', () => {
 
   it('fills the missing third of a limit/used/remaining triple', async () => {
     const body = { code: 200, success: true, data: { level: 'lite', limits: [{ unit: 3, usage: 100, currentValue: 25 }] } };
-    const { snapshot } = await run('glm', { routes: { [GLM_CN_URL]: ok200(body) }, secrets: key });
+    const { snapshot } = await run('zai-coding-cn', { routes: { [GLM_CN_URL]: ok200(body) }, secrets: key });
     assert.equal(snapshot.windows[0].remaining, 75);
     assert.equal(snapshot.windows[0].percent, 25);
   });
 
   it('maps an empty limits array to invalid-response with a rawSnippet', async () => {
-    const { snapshot } = await run('glm', { routes: { [GLM_CN_URL]: ok200(fixture('glm-empty-limits.json')) }, secrets: key });
+    const { snapshot } = await run('zai-coding-cn', { routes: { [GLM_CN_URL]: ok200(fixture('glm-empty-limits.json')) }, secrets: key });
     assert.equal(snapshot.status, 'invalid-response');
     assert.equal(typeof snapshot.meta.rawSnippet, 'string');
     assert.ok(snapshot.meta.rawSnippet.length > 0);
@@ -464,7 +464,7 @@ describe('glm adapter', () => {
       [{ [GLM_CN_URL]: { json: undefined, status: null, aborted: true, error: { name: 'AbortError', message: 'aborted' } } }, 'network-error', 'ABORTED'],
     ];
     for (const [route, status, code] of cases) {
-      const { snapshot } = await run('glm', {
+      const { snapshot } = await run('zai-coding-cn', {
         routes: { [route === undefined ? GLM_CN_URL : GLM_CN_URL]: route[GLM_CN_URL], [GLM_INTL_URL]: route[GLM_CN_URL] },
         secrets: key,
       });
@@ -476,7 +476,7 @@ describe('glm adapter', () => {
 
   it('truncates the rawSnippet to 200 characters', async () => {
     const text = 'x'.repeat(5000);
-    const { snapshot } = await run('glm', {
+    const { snapshot } = await run('zai-coding-cn', {
       routes: { [GLM_CN_URL]: { json: undefined, status: 200, text }, [GLM_INTL_URL]: { json: undefined, status: 200, text } },
       secrets: key,
     });
@@ -485,7 +485,7 @@ describe('glm adapter', () => {
   });
 
   it('reports not-configured without any upstream call', async () => {
-    const { snapshot, fetch } = await run('glm', { routes, secrets: {} });
+    const { snapshot, fetch } = await run('zai-coding-cn', { routes, secrets: {} });
     assert.equal(snapshot.status, 'not-configured');
     assert.equal(snapshot.code, null);
     assert.match(snapshot.message, /ZAI_CODING_CN_API_KEY/);
@@ -494,14 +494,14 @@ describe('glm adapter', () => {
   });
 
   it('aborts before starting when the signal is already aborted', async () => {
-    const { snapshot, fetch } = await run('glm', { routes, secrets: key, signal: AbortSignal.abort() });
+    const { snapshot, fetch } = await run('zai-coding-cn', { routes, secrets: key, signal: AbortSignal.abort() });
     assert.equal(snapshot.status, 'network-error');
     assert.equal(snapshot.code, 'ABORTED');
     assert.equal(fetch.calls.length, 0);
   });
 
   it('is total when the transport throws a non-Error', async () => {
-    const { snapshot } = await run('glm', {
+    const { snapshot } = await run('zai-coding-cn', {
       routes: { [GLM_CN_URL]: { throw: 'string failure' }, [GLM_INTL_URL]: { throw: null } },
       secrets: key,
     });
@@ -510,7 +510,7 @@ describe('glm adapter', () => {
   });
 
   it('is total when the credential accessor throws', async () => {
-    const { snapshot } = await run('glm', { routes, secrets: key, throwOnGetSecret: new Error('store offline') });
+    const { snapshot } = await run('zai-coding-cn', { routes, secrets: key, throwOnGetSecret: new Error('store offline') });
     assert.equal(snapshot.status, 'upstream-error');
     assert.equal(snapshot.code, 'E_INTERNAL');
   });
@@ -555,7 +555,7 @@ describe('deepseek adapter', () => {
   }
 
   it('normalizes the live platform grant payload', async () => {
-    const { snapshot, fetch } = await run('deepseek', { routes, secrets: grant });
+    const { snapshot, fetch } = await run('deepseek-account', { routes, secrets: grant });
 
     assert.equal(snapshot.status, 'ok');
     assert.equal(snapshot.message, null);
@@ -572,7 +572,7 @@ describe('deepseek adapter', () => {
   });
 
   it('never requests the identity endpoint that would return personal data', async () => {
-    const { fetch } = await run('deepseek', { routes, secrets: grant });
+    const { fetch } = await run('deepseek-account', { routes, secrets: grant });
     assert.equal(
       fetch.calls.some((call) => call.url.startsWith(DEEPSEEK_IDENTITY_URL)),
       false,
@@ -581,7 +581,7 @@ describe('deepseek adapter', () => {
   });
 
   it('sends the grant as x-dsh-auth-token, never as a bearer token on the cost route', async () => {
-    const { fetch } = await run('deepseek', { routes, secrets: grant });
+    const { fetch } = await run('deepseek-account', { routes, secrets: grant });
     const summaryCall = fetch.calls.find((call) => call.url === SUMMARY_URL);
     const costCalls = fetch.calls.filter((call) => call.url.startsWith(`${COST_URL}?`));
     assert.equal(summaryCall.options.headers['x-dsh-auth-token'], SECRETS.DEEPSEEK_PLATFORM_TOKEN);
@@ -601,7 +601,7 @@ describe('deepseek adapter', () => {
   });
 
   it('derives a trailing 30-day series by merging the current and previous month', async () => {
-    const { snapshot } = await run('deepseek', { routes, secrets: grant });
+    const { snapshot } = await run('deepseek-account', { routes, secrets: grant });
     const series = snapshot.meta.dailyUsage;
     assert.ok(series, 'meta.dailyUsage must be present when the cost endpoints answer');
     assert.equal(series.currency, 'CNY');
@@ -636,7 +636,7 @@ describe('deepseek adapter', () => {
   });
 
   it('falls back to month-to-date when the previous month is unavailable', async () => {
-    const { snapshot } = await run('deepseek', {
+    const { snapshot } = await run('deepseek-account', {
       routes: { ...routes, [COST_PREVIOUS]: { json: { code: 500 }, status: 500 } },
       secrets: grant,
     });
@@ -651,7 +651,7 @@ describe('deepseek adapter', () => {
   });
 
   it('keeps the row ok when the optional cost history fails', async () => {
-    const { snapshot } = await run('deepseek', {
+    const { snapshot } = await run('deepseek-account', {
       routes: costFailing({ json: { code: 500 }, status: 500 }),
       secrets: grant,
     });
@@ -662,7 +662,7 @@ describe('deepseek adapter', () => {
   });
 
   it('keeps the row ok when the cost body is truncated and unparseable', async () => {
-    const { snapshot } = await run('deepseek', {
+    const { snapshot } = await run('deepseek-account', {
       routes: costFailing({ json: undefined, status: 200, text: '{"code":0,"data":{"biz_code":0,"biz_' }),
       secrets: grant,
     });
@@ -672,7 +672,7 @@ describe('deepseek adapter', () => {
   });
 
   it('maps a 200 body carrying code 40003 to unauthorized', async () => {
-    const { snapshot } = await run('deepseek', {
+    const { snapshot } = await run('deepseek-account', {
       routes: { ...routes, [SUMMARY_URL]: ok200(fixture('deepseek-unauthorized.json')) },
       secrets: grant,
     });
@@ -682,7 +682,7 @@ describe('deepseek adapter', () => {
   });
 
   it('maps an HTTP 401 to unauthorized', async () => {
-    const { snapshot } = await run('deepseek', {
+    const { snapshot } = await run('deepseek-account', {
       routes: { ...routes, [SUMMARY_URL]: { json: { detail: 'unauthorized' }, status: 401 } },
       secrets: grant,
     });
@@ -691,7 +691,7 @@ describe('deepseek adapter', () => {
   });
 
   it('merges the optional sk- balance source without losing platform values', async () => {
-    const { snapshot, fetch } = await run('deepseek', {
+    const { snapshot, fetch } = await run('deepseek-account', {
       routes: { ...routes, [API_BALANCE_URL]: ok200(fixture('deepseek-apikey-balance.json')) },
       secrets: { ...grant, DEEPSEEK_API_KEY: SECRETS.DEEPSEEK_API_KEY },
     });
@@ -708,7 +708,7 @@ describe('deepseek adapter', () => {
   });
 
   it('never lets the optional sk- source break an otherwise-good row', async () => {
-    const { snapshot } = await run('deepseek', {
+    const { snapshot } = await run('deepseek-account', {
       routes: { ...routes, [API_BALANCE_URL]: { json: { error: 'bad key' }, status: 401 } },
       secrets: { ...grant, DEEPSEEK_API_KEY: SECRETS.DEEPSEEK_API_KEY },
     });
@@ -726,7 +726,7 @@ describe('deepseek adapter', () => {
       [{ json: undefined, status: null, error: { name: 'ENOTFOUND', message: 'dns' } }, 'network-error', 'ENOTFOUND'],
     ];
     for (const [result, status, code] of cases) {
-      const { snapshot } = await run('deepseek', { routes: { ...routes, [SUMMARY_URL]: result }, secrets: grant });
+      const { snapshot } = await run('deepseek-account', { routes: { ...routes, [SUMMARY_URL]: result }, secrets: grant });
       assert.equal(snapshot.status, status);
       assert.equal(snapshot.code, code);
       assertNoSecret(snapshot);
@@ -734,10 +734,10 @@ describe('deepseek adapter', () => {
   });
 
   it('maps a 2xx body without the biz envelope to invalid-response', async () => {
-    const { snapshot } = await run('deepseek', { routes: { ...routes, [SUMMARY_URL]: ok200({ code: 0 }) }, secrets: grant });
+    const { snapshot } = await run('deepseek-account', { routes: { ...routes, [SUMMARY_URL]: ok200({ code: 0 }) }, secrets: grant });
     assert.equal(snapshot.status, 'invalid-response');
     assert.equal(snapshot.code, 'E_BAD_SHAPE');
-    const noWallets = await run('deepseek', {
+    const noWallets = await run('deepseek-account', {
       routes: { ...routes, [SUMMARY_URL]: ok200({ code: 0, data: { biz_code: 0, biz_data: {} } }) },
       secrets: grant,
     });
@@ -746,27 +746,27 @@ describe('deepseek adapter', () => {
   });
 
   it('reports not-configured without any upstream call', async () => {
-    const { snapshot, fetch } = await run('deepseek', { routes, secrets: {} });
+    const { snapshot, fetch } = await run('deepseek-account', { routes, secrets: {} });
     assert.equal(snapshot.status, 'not-configured');
     assert.match(snapshot.message, /DEEPSEEK_PLATFORM_TOKEN/);
     assert.equal(fetch.calls.length, 0);
   });
 
   it('aborts before starting when the signal is already aborted', async () => {
-    const { snapshot, fetch } = await run('deepseek', { routes, secrets: grant, signal: AbortSignal.abort() });
+    const { snapshot, fetch } = await run('deepseek-account', { routes, secrets: grant, signal: AbortSignal.abort() });
     assert.equal(snapshot.status, 'network-error');
     assert.equal(snapshot.code, 'ABORTED');
     assert.equal(fetch.calls.length, 0);
   });
 
   it('is total when the transport throws', async () => {
-    const { snapshot } = await run('deepseek', { routes: { ...routes, [SUMMARY_URL]: { throw: new Error('boom') } }, secrets: grant });
+    const { snapshot } = await run('deepseek-account', { routes: { ...routes, [SUMMARY_URL]: { throw: new Error('boom') } }, secrets: grant });
     assert.equal(snapshot.status, 'upstream-error');
     assert.equal(snapshot.code, 'E_INTERNAL');
   });
 
   it('attaches the peak/off-peak billing schedule to the row', async () => {
-    const { snapshot } = await run('deepseek', { routes, secrets: grant });
+    const { snapshot } = await run('deepseek-account', { routes, secrets: grant });
     const pricing = snapshot.meta.pricing;
     assert.equal(pricing.phase, 'peak', 'the fixture instant is 15:00 on a Wednesday in Beijing');
     assert.equal(pricing.asOf, FIXTURE_NOW);
@@ -786,7 +786,7 @@ describe('deepseek adapter', () => {
   });
 
   it('keeps the schedule on a failed row: list price is not account state', async () => {
-    const { snapshot } = await run('deepseek', {
+    const { snapshot } = await run('deepseek-account', {
       routes: { ...routes, [SUMMARY_URL]: ok200(fixture('deepseek-unauthorized.json')) },
       secrets: grant,
     });
@@ -811,7 +811,7 @@ describe('kimi adapter', () => {
   const PLAN_WEEKLY_RESET = Date.parse(usages.usage.resetTime);
 
   it('normalizes the live usages payload into exactly two windows', async () => {
-    const { snapshot, fetch } = await run('kimi', { routes, secrets: key });
+    const { snapshot, fetch } = await run('kimi-coding', { routes, secrets: key });
 
     assert.equal(snapshot.status, 'ok');
     assert.equal(snapshot.plan, null, 'Kimi exposes no coding-plan tier; user_level_name is a gamified level');
@@ -825,8 +825,8 @@ describe('kimi adapter', () => {
 
     assert.deepEqual(snapshot.windows, [
       {
-        id: 'kimi.5h',
-        labelKey: 'kimi.5h',
+        id: 'kimi-coding.5h',
+        labelKey: 'kimi-coding.5h',
         unit: 'TIME_UNIT_MINUTE',
         number: null,
         limit: 100,
@@ -838,8 +838,8 @@ describe('kimi adapter', () => {
         note: null,
       },
       {
-        id: 'kimi.weekly',
-        labelKey: 'kimi.weekly',
+        id: 'kimi-coding.weekly',
+        labelKey: 'kimi-coding.weekly',
         unit: '7d',
         number: null,
         limit: 100,
@@ -855,21 +855,21 @@ describe('kimi adapter', () => {
   });
 
   it('prefers the usages block for percent and reset time', async () => {
-    const { snapshot } = await run('kimi', { routes, secrets: key });
-    const fiveHour = snapshot.windows.find((window) => window.id === 'kimi.5h');
+    const { snapshot } = await run('kimi-coding', { routes, secrets: key });
+    const fiveHour = snapshot.windows.find((window) => window.id === 'kimi-coding.5h');
     // 36/100 would round to 36; the provider's own ratio is 0.357.
     assert.equal(fiveHour.percent, 35.7);
     // The usages block's reset_time is the field observed updating live; the
     // limits[].detail counterpart carries a microsecond tail and must lose.
     assert.equal(fiveHour.resetAt, FIVE_H_RESET);
     assert.notEqual(fiveHour.resetAt, DETAIL_FIVE_H_RESET);
-    const weekly = snapshot.windows.find((window) => window.id === 'kimi.weekly');
+    const weekly = snapshot.windows.find((window) => window.id === 'kimi-coding.weekly');
     assert.equal(weekly.resetAt, WEEKLY_RESET);
     assert.notEqual(weekly.resetAt, PLAN_WEEKLY_RESET);
   });
 
   it('falls back to the global host', async () => {
-    const { snapshot, fetch } = await run('kimi', {
+    const { snapshot, fetch } = await run('kimi-coding', {
       routes: { ...routes, [KIMI_CN_URL]: { json: { error: 'boom' }, status: 500 } },
       secrets: key,
     });
@@ -881,7 +881,7 @@ describe('kimi adapter', () => {
 
   it('maps an anonymous 401 to unauthorized on both hosts', async () => {
     const unauthorized = { json: fixture('kimi-unauthorized.json'), status: 401 };
-    const { snapshot } = await run('kimi', { routes: { [KIMI_CN_URL]: unauthorized, [KIMI_INTL_URL]: unauthorized }, secrets: key });
+    const { snapshot } = await run('kimi-coding', { routes: { [KIMI_CN_URL]: unauthorized, [KIMI_INTL_URL]: unauthorized }, secrets: key });
     assert.equal(snapshot.status, 'unauthorized');
     assert.equal(snapshot.code, 'HTTP 401', 'the 401 carries no body code, so HTTP is the diagnosis');
     assert.deepEqual(snapshot.meta.attempts, ['HTTP 401', 'HTTP 401']);
@@ -890,7 +890,7 @@ describe('kimi adapter', () => {
 
   it('maps a 404 resource error to upstream-error', async () => {
     const notFound = { json: fixture('kimi-not-found.json'), status: 404 };
-    const { snapshot } = await run('kimi', { routes: { [KIMI_CN_URL]: notFound, [KIMI_INTL_URL]: notFound }, secrets: key });
+    const { snapshot } = await run('kimi-coding', { routes: { [KIMI_CN_URL]: notFound, [KIMI_INTL_URL]: notFound }, secrets: key });
     assert.equal(snapshot.status, 'upstream-error');
     assert.equal(snapshot.code, 'HTTP 404');
   });
@@ -903,7 +903,7 @@ describe('kimi adapter', () => {
       [{ json: undefined, status: null, aborted: true, error: { name: 'AbortError', message: 'x' } }, 'network-error', 'ABORTED'],
     ];
     for (const [result, status, code] of cases) {
-      const { snapshot } = await run('kimi', { routes: { [KIMI_CN_URL]: result, [KIMI_INTL_URL]: result }, secrets: key });
+      const { snapshot } = await run('kimi-coding', { routes: { [KIMI_CN_URL]: result, [KIMI_INTL_URL]: result }, secrets: key });
       assert.equal(snapshot.status, status);
       assert.equal(snapshot.code, code);
       assertNoSecret(snapshot);
@@ -912,66 +912,66 @@ describe('kimi adapter', () => {
 
   it('never reports ok on a guess: a 2xx without windows is invalid-response', async () => {
     const body = { hello: 'world' };
-    const { snapshot } = await run('kimi', { routes: { [KIMI_CN_URL]: ok200(body), [KIMI_INTL_URL]: ok200(body) }, secrets: key });
+    const { snapshot } = await run('kimi-coding', { routes: { [KIMI_CN_URL]: ok200(body), [KIMI_INTL_URL]: ok200(body) }, secrets: key });
     assert.equal(snapshot.status, 'invalid-response');
     assert.equal(snapshot.windows.length, 0);
     assert.equal(snapshot.meta.rawSnippet, JSON.stringify(body));
   });
 
   it('does not treat the disabled booster wallet as money', async () => {
-    const { snapshot } = await run('kimi', { routes, secrets: key });
+    const { snapshot } = await run('kimi-coding', { routes, secrets: key });
     assert.deepEqual(snapshot.balances, []);
     assert.equal(snapshot.meta.booster, 'disabled');
   });
 
   it('maps TIME_UNIT_WEEK and never assumes an unknown unit is minutes', async () => {
     const weekly = { usages: { limit_7d: { used_ratio: 0.5, reset_time: '2026-10-16T08:11:56Z' } } };
-    const mapped = await run('kimi', { routes: { [KIMI_CN_URL]: ok200(weekly) }, secrets: key });
-    assert.equal(mapped.snapshot.windows[0].id, 'kimi.weekly');
+    const mapped = await run('kimi-coding', { routes: { [KIMI_CN_URL]: ok200(weekly) }, secrets: key });
+    assert.equal(mapped.snapshot.windows[0].id, 'kimi-coding.weekly');
     assert.equal(mapped.snapshot.windows[0].percent, 50);
 
     const fortnight = {
       limits: [{ window: { duration: 30, timeUnit: 'TIME_UNIT_FORTNIGHT' }, detail: { limit: 10, used: 2, remaining: 8 } }],
     };
-    const unknown = await run('kimi', { routes: { [KIMI_CN_URL]: ok200(fortnight) }, secrets: key });
-    assert.equal(unknown.snapshot.windows[0].id, 'kimi.window.30fortnight');
+    const unknown = await run('kimi-coding', { routes: { [KIMI_CN_URL]: ok200(fortnight) }, secrets: key });
+    assert.equal(unknown.snapshot.windows[0].id, 'kimi-coding.window.30fortnight');
     assert.equal(unknown.snapshot.windows[0].unit, 'TIME_UNIT_FORTNIGHT');
     assert.equal(unknown.snapshot.windows[0].percent, 20);
 
     const week = {
       limits: [{ window: { duration: 1, timeUnit: 'TIME_UNIT_WEEK' }, detail: { limit: 10, used: 1, remaining: 9 } }],
     };
-    const weekRun = await run('kimi', { routes: { [KIMI_CN_URL]: ok200(week) }, secrets: key });
-    assert.equal(weekRun.snapshot.windows[0].id, 'kimi.weekly');
+    const weekRun = await run('kimi-coding', { routes: { [KIMI_CN_URL]: ok200(week) }, secrets: key });
+    assert.equal(weekRun.snapshot.windows[0].id, 'kimi-coding.weekly');
   });
 
   it('falls back to used/limit when the usages block is absent', async () => {
     const body = { usage: { limit: '200', used: '50', remaining: '150', resetTime: '2026-10-16T08:11:56.034265Z' } };
-    const { snapshot } = await run('kimi', { routes: { [KIMI_CN_URL]: ok200(body) }, secrets: key });
+    const { snapshot } = await run('kimi-coding', { routes: { [KIMI_CN_URL]: ok200(body) }, secrets: key });
     assert.equal(snapshot.status, 'ok');
     assert.equal(snapshot.windows.length, 1);
-    assert.equal(snapshot.windows[0].id, 'kimi.weekly');
+    assert.equal(snapshot.windows[0].id, 'kimi-coding.weekly');
     assert.equal(snapshot.windows[0].limit, 200);
     assert.equal(snapshot.windows[0].used, 50);
     assert.equal(snapshot.windows[0].percent, 25);
   });
 
   it('reports not-configured without any upstream call', async () => {
-    const { snapshot, fetch } = await run('kimi', { routes, secrets: {} });
+    const { snapshot, fetch } = await run('kimi-coding', { routes, secrets: {} });
     assert.equal(snapshot.status, 'not-configured');
     assert.match(snapshot.message, /KIMI_CODING_API_KEY/);
     assert.equal(fetch.calls.length, 0);
   });
 
   it('aborts before starting when the signal is already aborted', async () => {
-    const { snapshot, fetch } = await run('kimi', { routes, secrets: key, signal: AbortSignal.abort() });
+    const { snapshot, fetch } = await run('kimi-coding', { routes, secrets: key, signal: AbortSignal.abort() });
     assert.equal(snapshot.status, 'network-error');
     assert.equal(snapshot.code, 'ABORTED');
     assert.equal(fetch.calls.length, 0);
   });
 
   it('is total when the transport throws', async () => {
-    const { snapshot } = await run('kimi', { routes: { [KIMI_CN_URL]: { throw: new Error('boom') } }, secrets: key });
+    const { snapshot } = await run('kimi-coding', { routes: { [KIMI_CN_URL]: { throw: new Error('boom') } }, secrets: key });
     assert.equal(snapshot.status, 'upstream-error');
     assert.equal(snapshot.code, 'E_INTERNAL');
   });

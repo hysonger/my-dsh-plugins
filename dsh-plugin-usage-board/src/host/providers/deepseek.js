@@ -66,7 +66,7 @@ import {
 } from './common.js';
 
 /** Provider id, a `PROVIDER_IDS` member. */
-const ID = 'deepseek';
+const ID = 'deepseek-account';
 
 /** Display name. */
 const LABEL = 'DeepSeek';

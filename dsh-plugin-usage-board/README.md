@@ -122,7 +122,7 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 - **窄栏紧凑显示。** 按会话工具行的实际宽度收起提供商名和窗口短标签，保留圆环、百分比（或余额）与更多窗口标记；完整名称仍在悬浮窗和无障碍标签中。
 - **只读取当前这一家。** 复用看板同一份单提供商接口与缓存（`GET/POST /usage-board/api/provider?id=…`），不会因为信息条把各家接口都打一遍；自动刷新沿用「页面可见 + 最近有操作」闸门，空闲或隐藏时不请求。
-- **路由显式映射，不按显示名猜。** `deepseek-account` / `deepseek-official` → DeepSeek，`kimi-coding` → Kimi Code，`zai` / `zai-coding-cn` → GLM Coding Plan，`opencode-go` → OpenCode Go。其他路由**整条隐藏**：不占位、不显示占位文案，也不读取任何服务商的数据。
+- **路由显式映射，不按显示名猜。** 看板的提供商 id 就是 DSH 的提供商路由 id：`deepseek-account` → DeepSeek、`kimi-coding` → Kimi Code、`zai-coding-cn` → GLM Coding Plan、`opencode-go` → OpenCode Go；同一家服务另有别名路由时（`deepseek-official`、`zai`）折叠到上面那一行，其余路由**整条隐藏**：不占位、不显示占位文案，也不读取任何服务商的数据。
 - **OpenAI Codex 不进入这条信息条。** Codex Connect 已经在同一位置为 GPT 模型显示自己的 5 小时/每周额度圆环；这里再画一个会重复。看板面板与 `usage_query` 仍然覆盖 OpenAI Codex。
 - **不编造额度。** DeepSeek 没有额度窗口，信息条显示余额而不是画一个假圆环；OpenCode Go 只上报百分比，仍然只显示百分比，不换算金额或分数。
 - **失败不空屏。** 刷新失败时保留上一次成功数字，并在条目上显示降级标记，悬浮窗给出原因；未配置、未授权、限流等状态与看板使用同一套文案。
@@ -134,7 +134,7 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 | 参数 | 含义 |
 |---|---|
-| `provider` | 只看某一家：`deepseek` / `glm` / `kimi` / `opencode-go` / `openai-codex`；不传则五家都返回 |
+| `provider` | 只看某一家：`deepseek-account` / `zai-coding-cn` / `kimi-coding` / `opencode-go` / `openai-codex`；不传则五家都返回。取值就是 DSH 的提供商路由 id，理由见下节 |
 | `refresh` | `true` 时绕过缓存重新读取上游（更慢，反复使用可能触发上游限流）；默认 `false`，直接用最多旧 `ttlMs` 的数字 |
 | `days` | 附带 DeepSeek 近 N 天（1–31）的每日消耗与区间合计；不传则不返回消费历史 |
 
@@ -147,6 +147,24 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 - **可以关掉。** 配置里写 `enableTool: false`，插件就只保留面板与 HTTP 接口。
 
 工具注册失败（例如名字冲突）只会写日志，不会影响面板；`/usage-board/api/health` 的 `tool` 字段会如实报告 `{ name, enabled, registered }`。
+
+#### 提供商 id 规格（0.9.0 起）
+
+`usage_query` 与 HTTP 接口里的五个 id 一律取 DSH 的提供商路由 id，不用插件自造的简称：
+
+| 看板 id | 服务 | 另有别名路由（折叠到同一行） |
+|---|---|---|
+| `deepseek-account` | DeepSeek（余额 / 消耗 / 峰谷） | `deepseek-official` |
+| `zai-coding-cn` | GLM Coding Plan | `zai` |
+| `kimi-coding` | Kimi Code | — |
+| `opencode-go` | OpenCode Go | — |
+| `openai-codex` | OpenAI Codex（ChatGPT 订阅额度） | — |
+
+**为什么必须同名。** 0.9.0 之前这三个 id 是 `deepseek` / `glm` / `kimi`。真实会话里出现过这样一条链路：模型先用 `usage_query` 查到 Kimi 额度，转手把结果里的 `kimi` 当成 `subagent` 的 `provider` 去派发子代理——它从来不是 DSH 路由，派发在参数校验处就失败，而计划早已按「能派发」排好。让用量结果里的字符串**就是**路由 id，把这个错误猜测从源头去掉。
+
+**同名不等于可派发。** 某个 provider 能不能派发，由 profile 的 `subagent-model-selection-settings.allowedModels` 白名单决定，不由本插件决定：这家没注册路由时（例如本机没配 `zai`）它照样能查额度，但 `subagent` 不接受它。规矩只有一条——**查用量用 `usage_query`，派发前先调 `list_subagent_models`**，不要从用量结果推导子代理能力。工具的两处描述写的也是这句话，因为踩坑的是模型而不是人。
+
+**旧 id 不再接受。** `deepseek` / `glm` / `kimi` 会按「未知服务商」报错并列出正确取值（有意为之，别名会让模型重新养成猜的习惯）。协议版本因此升到 `2`：浏览器会丢弃上一版写在 `sessionStorage` 里的首屏快照，否则旧的 `glm` 行会以「未知服务商」的身份长期挂在面板上。
 
 ---
 
@@ -283,7 +301,9 @@ node test/providers.live.mjs --codex  # 额外验证 OpenAI Codex；只读真实
 > **改动生效范围。** 浏览器半边（`src/client/*`，含 `composer.js` / `composer.css` → `lib/client.js`）重新构建后刷新页面即可；
 > 主机半边（`src/host/*`、`lib/index.js`、新增提供商）由 DSH 进程在启动时加载，需要**重载插件
 > 或重启 DSH**。如果只刷新页面而主机还是旧的，新客户端会问一个旧主机不认识的
-> `opencode-go`，那一格会短暂显示读取失败——重启后就正常了。
+> `opencode-go`，那一格会短暂显示读取失败——重启后就正常了。0.9.0 的服务商 id 改名同时落在
+> 两半（工具 schema、HTTP 路由、窗口 id、面板标签），因此必须重启；`docs/VERIFICATION.md` 是
+> 改名前的历史验证记录，其中出现的 `deepseek` / `glm` / `kimi` 请按本文件的映射表理解。
 
 架构、协议、以及为什么这样设计，见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；
 独立验证报告见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。

@@ -24,7 +24,7 @@
  * byte-identical across 25 s samples. `limits[]` supplies the 5-hour window's
  * limit/used/remaining and the top-level `usage` the plan (7-day) aggregate;
  * they are fallbacks for `resetAt` and for any field `usages` does not carry.
- * Exactly two windows are expected for this plan ('kimi.5h', 'kimi.weekly').
+ * Exactly two windows are expected for this plan ('kimi-coding.5h', 'kimi-coding.weekly').
  *
  * The subscription key is *not* a Moonshot platform key:
  * `api.moonshot.cn/v1/users/me/balance` answers 401 Invalid Authentication for
@@ -59,7 +59,7 @@ import {
 } from './common.js';
 
 /** Provider id, a `PROVIDER_IDS` member. */
-const ID = 'kimi';
+const ID = 'kimi-coding';
 
 /** Display name. */
 const LABEL = 'Kimi Code';
@@ -85,8 +85,8 @@ const RESET_MATCH_SLACK_MS = 120_000;
 
 /** Display rank so the 5-hour window always precedes the weekly one. */
 const WINDOW_RANK = new Map([
-  ['kimi.5h', 0],
-  ['kimi.weekly', 1],
+  [`${ID}.5h`, 0],
+  [`${ID}.weekly`, 1],
 ]);
 
 /**
@@ -111,18 +111,18 @@ const WINDOW_RANK = new Map([
 
 /**
  * Window id for a duration in minutes: the two windows Kimi Code actually
- * exposes get stable ids ('kimi.5h', 'kimi.weekly'), anything else is still
+ * exposes get stable ids ('kimi-coding.5h', 'kimi-coding.weekly'), anything else is still
  * emitted under a duration-derived id.
  *
  * @param {number} minutes
  * @returns {string}
  */
 function idFromMinutes(minutes) {
-  if (minutes === 300) return 'kimi.5h';
-  if (minutes === 10080) return 'kimi.weekly';
-  if (minutes % 1440 === 0) return `kimi.${minutes / 1440}d`;
-  if (minutes % 60 === 0) return `kimi.${minutes / 60}h`;
-  return `kimi.${minutes}m`;
+  if (minutes === 300) return `${ID}.5h`;
+  if (minutes === 10080) return `${ID}.weekly`;
+  if (minutes % 1440 === 0) return `${ID}.${minutes / 1440}d`;
+  if (minutes % 60 === 0) return `${ID}.${minutes / 60}h`;
+  return `${ID}.${minutes}m`;
 }
 
 /**
@@ -140,7 +140,7 @@ function idFromRatioKey(key) {
     if (match[2] === 'd') return idFromMinutes(amount * 1440);
     return idFromMinutes(amount);
   }
-  return `kimi.${suffix}`;
+  return `${ID}.${suffix}`;
 }
 
 /**
@@ -167,7 +167,7 @@ function unitFromRatioKey(key) {
 function windowIdFromWindow(window) {
   const unit = typeof window?.timeUnit === 'string' && window.timeUnit !== '' ? window.timeUnit : null;
   const duration = numberOrNull(window?.duration);
-  if (duration === null) return { id: 'kimi.window', unit };
+  if (duration === null) return { id: `${ID}.window`, unit };
   const perUnit = {
     TIME_UNIT_SECOND: 1 / 60,
     TIME_UNIT_MINUTE: 1,
@@ -177,7 +177,7 @@ function windowIdFromWindow(window) {
   }[unit ?? ''];
   if (perUnit === undefined) {
     const token = (unit ?? 'unit').replace(/^TIME_UNIT_/, '').toLowerCase() || 'unit';
-    return { id: `kimi.window.${duration}${token}`, unit };
+    return { id: `${ID}.window.${duration}${token}`, unit };
   }
   return { id: idFromMinutes(duration * perUnit), unit };
 }
@@ -275,7 +275,7 @@ function parseUsages(json, rawBody) {
         : [...seeds.values()].find(
             (seed) => seed.resetAt !== null && Math.abs(seed.resetAt - planReset) <= RESET_MATCH_SLACK_MS,
           );
-    const seed = matched ?? add(planReset === null ? 'kimi.plan' : 'kimi.weekly');
+    const seed = matched ?? add(planReset === null ? `${ID}.plan` : `${ID}.weekly`);
     seed.limit = seed.limit ?? numberOrNull(usage.limit);
     seed.used = seed.used ?? numberOrNull(usage.used);
     seed.remaining = seed.remaining ?? numberOrNull(usage.remaining);

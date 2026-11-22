@@ -8,7 +8,7 @@
 
 | 目录 | 当前版本 | 功能 |
 |---|---|---|
-| [dsh-plugin-usage-board](dsh-plugin-usage-board/README.md) | 0.8.0 | DeepSeek、GLM Coding Plan、Kimi Code、OpenCode Go 和 OpenAI Codex（ChatGPT 订阅）用量看板、输入框额度信息条及 `usage_query` 工具 |
+| [dsh-plugin-usage-board](dsh-plugin-usage-board/README.md) | 0.9.0 | DeepSeek、GLM Coding Plan、Kimi Code、OpenCode Go 和 OpenAI Codex（ChatGPT 订阅）用量看板、输入框额度信息条及 `usage_query` 工具 |
 | [dsh-plugin-kimi-web-search](dsh-plugin-kimi-web-search/README.md) | 0.2.1 | 独立的 `kimi_web_search` / `kimi_web_fetch` 工具及结果卡片 |
 | [dsh-plugin-open-here](dsh-plugin-open-here/README.md) | 0.1.0 | 从终端和 Finder 在 DSH 中打开本地工作区 |
 | [dsh-plugin-mermaid](dsh-plugin-mermaid/README.md) | 0.2.0 | Mermaid 图表渲染、缩放、平移和大图预览 |

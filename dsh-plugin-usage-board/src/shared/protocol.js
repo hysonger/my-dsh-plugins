@@ -19,14 +19,37 @@
  * @module dsh-plugin-usage-board/shared/protocol
  */
 
-/** Monotonic protocol revision, bumped only for incompatible additions. */
-export const PROTOCOL_VERSION = 1;
+/**
+ * Monotonic protocol revision, bumped only for incompatible additions.
+ *
+ * 2: provider ids and window-id prefixes were renamed onto the DSH
+ * provider-route ids (see {@link PROVIDER_IDS}). A browser that kept a version-1
+ * snapshot in sessionStorage must drop it, otherwise rows keyed by `glm` /
+ * `kimi` / `deepseek` would linger beside the new cards forever.
+ */
+export const PROTOCOL_VERSION = 2;
 
-/** Every provider id this dashboard knows, in display order. */
-export const PROVIDER_IDS = ['deepseek', 'glm', 'kimi', 'opencode-go', 'openai-codex'];
+/**
+ * Every provider id this dashboard knows, in display order.
+ *
+ * **These ids are the DSH provider-route ids, not the board's own shorthand.**
+ * `deepseek-account`, `zai-coding-cn` and `kimi-coding` used to be `deepseek`,
+ * `glm` and `kimi`; renaming them was a correctness fix, not cosmetics. A model
+ * that answered a usage question kept handing those ids straight to
+ * `subagent`/`list_subagent_models`, where `kimi` and `glm` never existed as
+ * routes, so the dispatch failed after the answer had already been planned.
+ * Spelling the route id here removes the wrong guess at the source.
+ *
+ * The alignment is necessary but **not sufficient** for dispatch: whether a
+ * session may actually pass one of these to `subagent` depends on the profile's
+ * `subagent-model-selection-settings.allowedModels`, which is often narrower
+ * (this board can report `zai-coding-cn` while nothing dispatches to it). Call
+ * `list_subagent_models` before treating any id as a child provider.
+ */
+export const PROVIDER_IDS = ['deepseek-account', 'zai-coding-cn', 'kimi-coding', 'opencode-go', 'openai-codex'];
 
 /** Provider ids whose upstream API is a quota window API rather than a wallet. */
-export const QUOTA_PROVIDER_IDS = ['glm', 'kimi', 'opencode-go', 'openai-codex'];
+export const QUOTA_PROVIDER_IDS = ['zai-coding-cn', 'kimi-coding', 'opencode-go', 'openai-codex'];
 
 /**
  * Wire status of one provider within a snapshot.
@@ -53,7 +76,7 @@ export const QUOTA_PROVIDER_IDS = ['glm', 'kimi', 'opencode-go', 'openai-codex']
  * - `resetAt` is epoch milliseconds, or null when the provider reports no reset.
  *
  * @typedef {object} UsageWindow
- * @property {string} id Stable machine id, e.g. 'glm.5h', 'kimi.weekly'.
+ * @property {string} id Stable machine id, e.g. 'zai-coding-cn.5h', 'kimi-coding.weekly'.
  * @property {string} labelKey Translation key resolved through the `usageBoard` locale namespace.
  * @property {string|null} unit Provider unit code or textual unit, verbatim.
  * @property {number|null} number Count of windows of this kind.

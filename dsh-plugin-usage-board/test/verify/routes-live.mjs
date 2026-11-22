@@ -57,7 +57,7 @@ async function liveRoutes() {
   const snapshotResponse = await request(`${BASE}/api/snapshot`);
   const snapshot = tryJson(snapshotResponse.text);
   check('B2.1', 'GET /api/snapshot -> 200 JSON', snapshotResponse.status === 200 && snapshot !== null, `HTTP ${snapshotResponse.status}, ${snapshotResponse.text.length} bytes`);
-  checkEqual('B2.2', 'protocolVersion is 1', snapshot?.protocolVersion, PROTOCOL_VERSION);
+  checkEqual('B2.2', 'protocolVersion is 2', snapshot?.protocolVersion, PROTOCOL_VERSION);
   checkEqual('B2.3', 'one row per provider in deepseek, glm, kimi order', snapshot?.providers?.map((row) => row.id), PROVIDER_IDS);
   check('B2.4', 'ok is derived correctly from the rows', snapshot?.ok === snapshot?.providers?.every((row) => row.status === 'ok'), `ok=${snapshot?.ok} rows=${snapshot?.providers?.map((row) => `${row.id}:${row.status}`).join(',')}`);
   check('B2.5', 'ttlMs matches the profile config (60s)', snapshot?.ttlMs === 60_000, `ttlMs=${snapshot?.ttlMs}`);
@@ -199,7 +199,7 @@ async function liveLeakScan(snapshot) {
     bundle: (await request(`${BASE}/client.js`)).text,
     refresh: (await request(`${BASE}/api/refresh`, { method: 'POST' })).text,
     unknown: (await request(`${BASE}/api/does-not-exist`)).text,
-    provider: (await request(`${BASE}/api/provider?id=deepseek`)).text,
+    provider: (await request(`${BASE}/api/provider?id=deepseek-account`)).text,
   };
   for (const { name, prefix, masked } of prefixes) {
     const hits = Object.entries(bodies).filter(([, body]) => prefix.length >= 8 && body.includes(prefix)).map(([key]) => key);
@@ -238,8 +238,8 @@ async function loopbackMatrix() {
       ['/usage-board/api/snapshot', 'GET'],
       ['/usage-board/api/health', 'GET'],
       ['/usage-board/api/refresh', 'POST'],
-      ['/usage-board/api/provider?id=deepseek', 'GET'],
-      ['/usage-board/api/provider?id=glm', 'POST'],
+      ['/usage-board/api/provider?id=deepseek-account', 'GET'],
+      ['/usage-board/api/provider?id=zai-coding-cn', 'POST'],
       ['/usage-board/', 'GET'],
       ['/usage-board/client.js', 'GET'],
     ];
@@ -329,10 +329,10 @@ async function liveProviderRoutes() {
   check('B11.7', 'missing id -> 400 unknown-provider', missing.status === 400 && missingBody?.ok === false && missingBody?.error?.code === 'unknown-provider', `HTTP ${missing.status} ${missing.text.slice(0, 120)}`);
   const unknown = await request(`${BASE}/api/provider?id=not-a-provider`);
   check('B11.8', 'unknown id -> 400 unknown-provider', unknown.status === 400 && tryJson(unknown.text)?.error?.code === 'unknown-provider', `HTTP ${unknown.status} ${unknown.text.slice(0, 120)}`);
-  const put = await request(`${BASE}/api/provider?id=glm`, { method: 'PUT' });
+  const put = await request(`${BASE}/api/provider?id=zai-coding-cn`, { method: 'PUT' });
   check('B11.9', 'PUT provider -> 405 with Allow: GET, HEAD, POST', put.status === 405 && put.headers.allow === 'GET, HEAD, POST', `HTTP ${put.status}, allow=${put.headers.allow}`);
-  const head = await request(`${BASE}/api/provider?id=deepseek`, { method: 'HEAD' });
-  check('B11.10', 'HEAD provider?id=deepseek -> 200, empty body, content-length set', head.status === 200 && head.text === '' && head.headers['content-length'] !== undefined, `HTTP ${head.status}, body ${head.text.length} bytes`);
+  const head = await request(`${BASE}/api/provider?id=deepseek-account`, { method: 'HEAD' });
+  check('B11.10', 'HEAD provider?id=deepseek-account -> 200, empty body, content-length set', head.status === 200 && head.text === '' && head.headers['content-length'] !== undefined, `HTTP ${head.status}, body ${head.text.length} bytes`);
   const health = tryJson((await request(`${BASE}/api/health`)).text);
   check('B11.11', 'after the per-provider reads every provider cache is fresh', (health?.providers ?? []).every((entry) => entry.status === 'fresh'), JSON.stringify(health?.providers?.map((entry) => `${entry.id}:${entry.status}`)));
   check('B11.12', `health.reads grew by ${PROVIDER_IDS.length} per forced per-provider read`, typeof health?.reads === 'number' && health.reads >= PROVIDER_IDS.length * 2, `reads=${health?.reads}`);
@@ -359,10 +359,10 @@ function nextDate(date) {
  */
 async function liveDailyUsage() {
   console.log('\n== B12 live DeepSeek meta.dailyUsage (trailing 30 days) ==');
-  const forced = await request(`${BASE}/api/provider?id=deepseek`, { method: 'POST' });
+  const forced = await request(`${BASE}/api/provider?id=deepseek-account`, { method: 'POST' });
   const body = tryJson(forced.text);
   const row = body?.providers?.[0];
-  check('B12.1', 'POST provider?id=deepseek -> 200, one ok row', forced.status === 200 && row?.id === 'deepseek' && row?.status === 'ok', `HTTP ${forced.status}, status=${row?.status}, message=${row?.message}`);
+  check('B12.1', 'POST provider?id=deepseek-account -> 200, one ok row', forced.status === 200 && row?.id === 'deepseek-account' && row?.status === 'ok', `HTTP ${forced.status}, status=${row?.status}, message=${row?.message}`);
   const series = row?.meta?.dailyUsage;
   check('B12.2', 'the row carries meta.dailyUsage (history, not a window)', series !== null && typeof series === 'object' && Array.isArray(series.points), JSON.stringify(series).slice(0, 160));
   if (!series) return;
@@ -381,7 +381,7 @@ async function liveDailyUsage() {
   console.log(`      live series: ${dates[0]} -> ${dates.at(-1)}, week=${sum(series.points.slice(-7))}, month=${sum(series.points.slice(-30))}, zero-cost days=${series.points.filter((point) => point.cost === 0).length}`);
   check('B12.11', 'the week/month sums are finite positive money values', sum(series.points.slice(-7)) > 0 && sum(series.points.slice(-30)) > 0, `week=${sum(series.points.slice(-7))} month=${sum(series.points.slice(-30))}`);
   // A warm GET must not change the payload.
-  const warm = tryJson((await request(`${BASE}/api/provider?id=deepseek`)).text);
+  const warm = tryJson((await request(`${BASE}/api/provider?id=deepseek-account`)).text);
   checkEqual('B12.12', 'a warm GET returns the same series (no fabricated drift)', warm?.providers?.[0]?.meta?.dailyUsage?.points?.map((point) => [point.date, point.cost]), series.points.map((point) => [point.date, point.cost]));
 }
 

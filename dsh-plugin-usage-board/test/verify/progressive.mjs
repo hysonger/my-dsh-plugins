@@ -143,7 +143,7 @@ const allSecrets = async (name) =>
     KIMI_CODING_API_KEY: 'qa-kimi-key',
   })[name];
 
-const PROVIDER_IDS = ['deepseek', 'glm', 'kimi'];
+const PROVIDER_IDS = ['deepseek-account', 'zai-coding-cn', 'kimi-coding'];
 
 /* ------------------------------------------------------------------ utilities */
 
@@ -186,7 +186,7 @@ function bodyOf(response) {
 function providerEnvelope(id, body, ttlMs, flags = {}) {
   const tag = `envelope(${id})`;
   const row = body?.providers?.[0];
-  check(`${tag}.protocolVersion`, `protocolVersion is 1 for ${id}`, body?.protocolVersion === 1, `protocolVersion=${body?.protocolVersion}`);
+  check(`${tag}.protocolVersion`, `protocolVersion is 2 for ${id}`, body?.protocolVersion === 2, `protocolVersion=${body?.protocolVersion}`);
   check(`${tag}.ttlMs`, `ttlMs is the configured ${ttlMs} for ${id}`, body?.ttlMs === ttlMs, `ttlMs=${body?.ttlMs}`);
   check(`${tag}.oneRow`, `${id} envelope carries exactly one row with that id`, body?.providers?.length === 1 && row?.id === id, `${body?.providers?.length} row(s), ids=${JSON.stringify(body?.providers?.map((entry) => entry?.id))}`);
   if (row) {
@@ -230,7 +230,7 @@ async function scenarioContract() {
     await withGlobalFetch(fake.fetchImpl, async () => {
       // --- a cold storm for one provider is deduped into one upstream read ---
       const coldStorm = await Promise.all(
-        Array.from({ length: 5 }, () => request(`${base}/usage-board/api/provider?id=deepseek`)),
+        Array.from({ length: 5 }, () => request(`${base}/usage-board/api/provider?id=deepseek-account`)),
       );
       check('A0.1', 'five concurrent cold GETs for one provider all answer 200 one-row envelopes', coldStorm.every((response) => response.status === 200 && bodyOf(response)?.providers?.length === 1), coldStorm.map((response) => response.status).join(','));
       const stormBodies = coldStorm.map((response) => bodyOf(response));
@@ -245,13 +245,13 @@ async function scenarioContract() {
         check(`A1.${id}.http`, `GET provider?id=${id} -> 200 JSON`, response.status === 200 && body !== null, `HTTP ${response.status}, ${response.text.length} bytes`);
         const row = providerEnvelope(id, body, ttlMs, { stale: false, refreshing: false });
         check(`A1.${id}.status`, `${id} row is ok from the healthy fixture`, row?.status === 'ok', `status=${row?.status}, message=${JSON.stringify((row?.message ?? '').slice(0, 60))}`);
-        if (id === 'deepseek') {
+        if (id === 'deepseek-account') {
           check('A1.deepseek.balance', 'DeepSeek row carries the fixture balance', row?.balances?.[0]?.available === 33.65288794, JSON.stringify(row?.balances));
         }
-        if (id === 'glm') {
+        if (id === 'zai-coding-cn') {
           check('A1.glm.windows', 'GLM row carries both quota windows', row?.windows?.length === 2, `${row?.windows?.length} window(s)`);
         }
-        if (id === 'kimi') {
+        if (id === 'kimi-coding') {
           check('A1.kimi.windows', 'Kimi row carries both quota windows', row?.windows?.length === 2, `${row?.windows?.length} window(s)`);
         }
       }
@@ -259,7 +259,7 @@ async function scenarioContract() {
 
       // --- a fresh second GET is served from cache, no upstream traffic ---
       const beforeCacheHit = fake.calls.length;
-      const cacheHit = bodyOf(await request(`${base}/usage-board/api/provider?id=glm`));
+      const cacheHit = bodyOf(await request(`${base}/usage-board/api/provider?id=zai-coding-cn`));
       check('A2.1', 'a fresh provider GET is served from cache (zero upstream calls)', fake.calls.length === beforeCacheHit, `${beforeCacheHit} -> ${fake.calls.length} upstream calls`);
       check('A2.2', 'the cached GET still returns the same row', cacheHit?.providers?.[0]?.fetchedAt === undefined || cacheHit?.providers?.[0]?.status === 'ok', `status=${cacheHit?.providers?.[0]?.status}`);
 
@@ -283,7 +283,7 @@ async function scenarioContract() {
 
       // --- health additive fields ---
       const health = tryJson((await request(`${base}/usage-board/api/health`)).text);
-      check('A5.1', 'health keeps its old fields', health?.ok === true && typeof health?.version === 'string' && health?.protocolVersion === 1 && typeof health?.ttlMs === 'number' && typeof health?.reads === 'number' && typeof health?.backgroundReads === 'number' && typeof health?.fresh === 'boolean', JSON.stringify({ ok: health?.ok, version: health?.version, protocolVersion: health?.protocolVersion, ttlMs: health?.ttlMs, reads: health?.reads, backgroundReads: health?.backgroundReads, fresh: health?.fresh }));
+      check('A5.1', 'health keeps its old fields', health?.ok === true && typeof health?.version === 'string' && health?.protocolVersion === 2 && typeof health?.ttlMs === 'number' && typeof health?.reads === 'number' && typeof health?.backgroundReads === 'number' && typeof health?.fresh === 'boolean', JSON.stringify({ ok: health?.ok, version: health?.version, protocolVersion: health?.protocolVersion, ttlMs: health?.ttlMs, reads: health?.reads, backgroundReads: health?.backgroundReads, fresh: health?.fresh }));
       checkEqual('A5.2', 'health.providers lists all three in order', health?.providers?.map((entry) => entry.id), PROVIDER_IDS);
       check('A5.3', 'every health.providers entry carries {id,status,fetchedAt,expiresAt,refreshing}', (health?.providers ?? []).every((entry) => ['id', 'status', 'fetchedAt', 'expiresAt', 'refreshing'].every((key) => key in entry)), JSON.stringify(health?.providers));
       check('A5.4', 'every provider is fresh with a numeric fetchedAt/expiresAt after a full refresh', (health?.providers ?? []).every((entry) => entry.status === 'fresh' && typeof entry.fetchedAt === 'number' && typeof entry.expiresAt === 'number' && entry.refreshing === false), JSON.stringify(health?.providers));
@@ -294,13 +294,13 @@ async function scenarioContract() {
       const deepseekCallsBefore = callsTo(fake.calls, DS_HOSTS);
       const glmCallsBefore = callsTo(fake.calls, GLM_HOSTS);
       const kimiCallsBefore = callsTo(fake.calls, KIMI_HOSTS);
-      const forced = bodyOf(await request(`${base}/usage-board/api/provider?id=glm`, { method: 'POST' }));
+      const forced = bodyOf(await request(`${base}/usage-board/api/provider?id=zai-coding-cn`, { method: 'POST' }));
       const afterForcedReads = tryJson((await request(`${base}/usage-board/api/health`)).text)?.reads;
-      providerEnvelope('glm', forced, ttlMs, { stale: false, refreshing: false });
-      check('A6.1', 'POST provider?id=glm forces a fresh GLM read (+1 provider read)', afterForcedReads === beforeForcedReads + 1, `reads ${beforeForcedReads} -> ${afterForcedReads}`);
-      check('A6.2', 'POST provider?id=glm did not touch DeepSeek upstream', callsTo(fake.calls, DS_HOSTS) === deepseekCallsBefore, `deepseek calls ${deepseekCallsBefore} -> ${callsTo(fake.calls, DS_HOSTS)}`);
-      check('A6.3', 'POST provider?id=glm did not touch Kimi upstream', callsTo(fake.calls, KIMI_HOSTS) === kimiCallsBefore, `kimi calls ${kimiCallsBefore} -> ${callsTo(fake.calls, KIMI_HOSTS)}`);
-      check('A6.4', 'POST provider?id=glm did reach GLM upstream', callsTo(fake.calls, GLM_HOSTS) > glmCallsBefore, `glm calls ${glmCallsBefore} -> ${callsTo(fake.calls, GLM_HOSTS)}`);
+      providerEnvelope('zai-coding-cn', forced, ttlMs, { stale: false, refreshing: false });
+      check('A6.1', 'POST provider?id=zai-coding-cn forces a fresh GLM read (+1 provider read)', afterForcedReads === beforeForcedReads + 1, `reads ${beforeForcedReads} -> ${afterForcedReads}`);
+      check('A6.2', 'POST provider?id=zai-coding-cn did not touch DeepSeek upstream', callsTo(fake.calls, DS_HOSTS) === deepseekCallsBefore, `deepseek calls ${deepseekCallsBefore} -> ${callsTo(fake.calls, DS_HOSTS)}`);
+      check('A6.3', 'POST provider?id=zai-coding-cn did not touch Kimi upstream', callsTo(fake.calls, KIMI_HOSTS) === kimiCallsBefore, `kimi calls ${kimiCallsBefore} -> ${callsTo(fake.calls, KIMI_HOSTS)}`);
+      check('A6.4', 'POST provider?id=zai-coding-cn did reach GLM upstream', callsTo(fake.calls, GLM_HOSTS) > glmCallsBefore, `glm calls ${glmCallsBefore} -> ${callsTo(fake.calls, GLM_HOSTS)}`);
 
       // --- error / method / HEAD contract -----------------------------------
       const missing = await request(`${base}/usage-board/api/provider`);
@@ -309,11 +309,11 @@ async function scenarioContract() {
       const unknown = await request(`${base}/usage-board/api/provider?id=solar`);
       check('A7.2', 'unknown id -> 400 unknown-provider', unknown.status === 400 && bodyOf(unknown)?.error?.code === 'unknown-provider', `HTTP ${unknown.status} ${unknown.text.slice(0, 120)}`);
       for (const method of ['PUT', 'DELETE', 'PATCH']) {
-        const response = await request(`${base}/usage-board/api/provider?id=glm`, { method });
+        const response = await request(`${base}/usage-board/api/provider?id=zai-coding-cn`, { method });
         check(`A7.3.${method}`, `${method} provider -> 405 with Allow: GET, HEAD, POST`, response.status === 405 && response.headers.allow === 'GET, HEAD, POST', `HTTP ${response.status}, allow=${response.headers.allow}`);
       }
-      const head = await request(`${base}/usage-board/api/provider?id=deepseek`, { method: 'HEAD' });
-      check('A7.4', 'HEAD provider?id=deepseek -> 200 with no body and a content-length', head.status === 200 && head.text === '' && head.headers['content-length'] !== undefined, `HTTP ${head.status}, body ${head.text.length} bytes, len=${head.headers['content-length']}`);
+      const head = await request(`${base}/usage-board/api/provider?id=deepseek-account`, { method: 'HEAD' });
+      check('A7.4', 'HEAD provider?id=deepseek-account -> 200 with no body and a content-length', head.status === 200 && head.text === '' && head.headers['content-length'] !== undefined, `HTTP ${head.status}, body ${head.text.length} bytes, len=${head.headers['content-length']}`);
       const aggregateWrongMethod = await request(`${base}/usage-board/api/snapshot`, { method: 'DELETE' });
       check('A7.5', 'aggregate /api/snapshot still refuses DELETE with 405', aggregateWrongMethod.status === 405, `HTTP ${aggregateWrongMethod.status}, allow=${aggregateWrongMethod.headers.allow}`);
 
@@ -351,7 +351,7 @@ async function scenarioSlow() {
       // Cold cache. Fire the slow provider FIRST so a fast answer cannot be
       // explained by an already-warm cache: DeepSeek/Kimi each start their own
       // read after GLM's is already in flight.
-      const glmPromise = timed(() => request(`${base}/usage-board/api/provider?id=glm`));
+      const glmPromise = timed(() => request(`${base}/usage-board/api/provider?id=zai-coding-cn`));
       glmPromise.then(() => {
         glmSettled = true;
       });
@@ -361,9 +361,9 @@ async function scenarioSlow() {
         aggregateSettled = true;
       });
       const deepseekStart = performance.now();
-      const deepseekPromise = request(`${base}/usage-board/api/provider?id=deepseek`);
+      const deepseekPromise = request(`${base}/usage-board/api/provider?id=deepseek-account`);
       const kimiStart = performance.now();
-      const kimiPromise = request(`${base}/usage-board/api/provider?id=kimi`);
+      const kimiPromise = request(`${base}/usage-board/api/provider?id=kimi-coding`);
       const deepseekResponse = await deepseekPromise;
       const deepseekMs = performance.now() - deepseekStart;
       const kimiResponse = await kimiPromise;
@@ -373,25 +373,25 @@ async function scenarioSlow() {
       const slowStillPending = glmSettled === false;
       const aggregateStillPending = aggregateSettled === false;
       const healthWhilePending = tryJson((await request(`${base}/usage-board/api/health`)).text);
-      const glmStateWhilePending = healthWhilePending?.providers?.find((entry) => entry.id === 'glm');
+      const glmStateWhilePending = healthWhilePending?.providers?.find((entry) => entry.id === 'zai-coding-cn');
 
-      check('B1.1', 'GET provider?id=deepseek answers while the 2 500 ms GLM read is pending', deepseekResponse.status === 200, `HTTP ${deepseekResponse.status} after ${r(deepseekMs)} ms`);
-      check('B1.2', 'GET provider?id=kimi answers while the GLM read is pending', kimiResponse.status === 200, `HTTP ${kimiResponse.status} after ${r(kimiMs)} ms`);
+      check('B1.1', 'GET provider?id=deepseek-account answers while the 2 500 ms GLM read is pending', deepseekResponse.status === 200, `HTTP ${deepseekResponse.status} after ${r(deepseekMs)} ms`);
+      check('B1.2', 'GET provider?id=kimi-coding answers while the GLM read is pending', kimiResponse.status === 200, `HTTP ${kimiResponse.status} after ${r(kimiMs)} ms`);
       check('B1.3', 'the DeepSeek answer is not delayed by GLM (well under the 2 500 ms delay)', deepseekMs < 1000, `${r(deepseekMs)} ms vs GLM delay ${GLM_DELAY_MS} ms`);
       check('B1.4', 'the Kimi answer is not delayed by GLM (well under the 2 500 ms delay)', kimiMs < 1000, `${r(kimiMs)} ms vs GLM delay ${GLM_DELAY_MS} ms`);
       check('B1.5', 'the GLM read really was still in flight when they answered', slowStillPending, `glmSettled=${glmSettled}`);
       check('B1.6', 'the aggregate snapshot was also still waiting for GLM', aggregateStillPending, `aggregateSettled=${aggregateSettled}`);
       check('B1.7', 'health reports glm refreshing:true/status:missing while the others are already fresh', glmStateWhilePending?.refreshing === true && glmStateWhilePending?.status === 'missing', JSON.stringify(glmStateWhilePending));
-      check('B1.8', 'health shows DeepSeek and Kimi fresh while GLM is still missing', ['deepseek', 'kimi'].every((id) => healthWhilePending?.providers?.find((entry) => entry.id === id)?.status === 'fresh'), JSON.stringify(healthWhilePending?.providers?.map((entry) => `${entry.id}:${entry.status}`)));
-      providerEnvelope('deepseek', bodyOf(deepseekResponse), 60_000, { stale: false, refreshing: false });
-      providerEnvelope('kimi', bodyOf(kimiResponse), 60_000, { stale: false, refreshing: false });
+      check('B1.8', 'health shows DeepSeek and Kimi fresh while GLM is still missing', ['deepseek-account', 'kimi-coding'].every((id) => healthWhilePending?.providers?.find((entry) => entry.id === id)?.status === 'fresh'), JSON.stringify(healthWhilePending?.providers?.map((entry) => `${entry.id}:${entry.status}`)));
+      providerEnvelope('deepseek-account', bodyOf(deepseekResponse), 60_000, { stale: false, refreshing: false });
+      providerEnvelope('kimi-coding', bodyOf(kimiResponse), 60_000, { stale: false, refreshing: false });
 
       const glm = await glmPromise;
       const aggregate = await aggregatePromise;
       timings.glmMs = glm.ms;
       timings.aggregateMs = aggregate.ms;
       const glmBody = bodyOf(glm.value);
-      const glmRow = providerEnvelope('glm', glmBody, 60_000, { stale: false, refreshing: false });
+      const glmRow = providerEnvelope('zai-coding-cn', glmBody, 60_000, { stale: false, refreshing: false });
       check('B2.1', 'the slow GLM endpoint eventually answers a valid ok row', glm.value.status === 200 && glmRow?.status === 'ok', `HTTP ${glm.value.status} after ${r(glm.ms)} ms, status=${glmRow?.status}`);
       check('B2.2', 'the GLM answer took at least the fake delay, so it really waited', glm.ms >= GLM_DELAY_MS - 100, `${r(glm.ms)} ms >= ${GLM_DELAY_MS} ms`);
       const aggregateBody = bodyOf(aggregate.value);
@@ -421,16 +421,16 @@ async function scenarioHanging() {
   try {
     await withGlobalFetch(fake.fetchImpl, async () => {
       let glmSettled = false;
-      const glmPromise = timed(() => request(`${base}/usage-board/api/provider?id=glm`));
+      const glmPromise = timed(() => request(`${base}/usage-board/api/provider?id=zai-coding-cn`));
       glmPromise.then(() => {
         glmSettled = true;
       });
       await new Promise((resolve) => setTimeout(resolve, 30));
       const deepseekStart = performance.now();
-      const deepseekResponse = await request(`${base}/usage-board/api/provider?id=deepseek`);
+      const deepseekResponse = await request(`${base}/usage-board/api/provider?id=deepseek-account`);
       const deepseekMs = performance.now() - deepseekStart;
       const kimiStart = performance.now();
-      const kimiResponse = await request(`${base}/usage-board/api/provider?id=kimi`);
+      const kimiResponse = await request(`${base}/usage-board/api/provider?id=kimi-coding`);
       const kimiMs = performance.now() - kimiStart;
       timings.deepseekMs = deepseekMs;
       timings.kimiMs = kimiMs;
@@ -442,7 +442,7 @@ async function scenarioHanging() {
       const glm = await glmPromise;
       timings.glmMs = glm.ms;
       const glmBody = bodyOf(glm.value);
-      const glmRow = providerEnvelope('glm', glmBody, 60_000, { stale: false, refreshing: false });
+      const glmRow = providerEnvelope('zai-coding-cn', glmBody, 60_000, { stale: false, refreshing: false });
       check('C2.1', 'GLM degrades through its real deadline and then answers from its healthy intl host', glm.value.status === 200 && glmRow?.status === 'ok' && glmRow?.meta?.host === 'api.z.ai', `after ${r(glm.ms)} ms: status=${glmRow?.status}, host=${glmRow?.meta?.host}, attempted=${JSON.stringify(glmRow?.meta?.attemptedHosts)}`);
       check('C2.2', 'the hang was actually aborted by the 12 000 ms provider deadline', fake.state.aborted >= 1, `${fake.state.aborted} abort(s) seen by the fake transport`);
       check('C2.3', 'the GLM read settled at the 12 s deadline (not instantly, not never)', glm.ms >= 11_500 && glm.ms < 14_000, `${r(glm.ms)} ms`);
@@ -489,16 +489,16 @@ async function scenarioStale() {
 
       // First serving read for glm: stale answer at once + background refresh.
       const staleStart = performance.now();
-      const staleResponse = await request(`${base}/usage-board/api/provider?id=glm`);
+      const staleResponse = await request(`${base}/usage-board/api/provider?id=zai-coding-cn`);
       const staleMs = performance.now() - staleStart;
       const staleBody = bodyOf(staleResponse);
-      const staleRow = providerEnvelope('glm', staleBody, ttlMs);
+      const staleRow = providerEnvelope('zai-coding-cn', staleBody, ttlMs);
       check('D2.1', 'an expired GLM row is served at once, not waited for', staleMs < 150, `${r(staleMs)} ms`);
       check('D2.2', 'the stale response carries stale:true', staleBody?.stale === true, `stale=${JSON.stringify(staleBody?.stale)}`);
       check('D2.3', 'the stale response carries refreshing:true while the host refreshes behind it', staleBody?.refreshing === true, `refreshing=${JSON.stringify(staleBody?.refreshing)}`);
-      check('D2.4', 'the stale response still carries the cached numbers', JSON.stringify(staleRow?.windows) === JSON.stringify(warmRows.get('glm')?.windows), `windows unchanged=${JSON.stringify(staleRow?.windows) === JSON.stringify(warmRows.get('glm')?.windows)}`);
+      check('D2.4', 'the stale response still carries the cached numbers', JSON.stringify(staleRow?.windows) === JSON.stringify(warmRows.get('zai-coding-cn')?.windows), `windows unchanged=${JSON.stringify(staleRow?.windows) === JSON.stringify(warmRows.get('zai-coding-cn')?.windows)}`);
 
-      const glmSettle = await waitSettled(base, 'glm');
+      const glmSettle = await waitSettled(base, 'zai-coding-cn');
       check('D2.5', 'GLM\'s own background refresh settles and the provider turns fresh', glmSettle.entry?.status === 'fresh' && glmSettle.entry?.refreshing === false, `after ${glmSettle.ms} ms: ${JSON.stringify(glmSettle.entry)}`);
 
       // GLM was refreshed at the advanced clock, so its new row expires a full
@@ -506,24 +506,24 @@ async function scenarioStale() {
       // DeepSeek/Kimi are still expired while GLM is fresh: refresh ONLY
       // DeepSeek and observe that the sibling GLM row is served fresh.
       const deepseekStaleStart = performance.now();
-      const deepseekStaleResponse = await request(`${base}/usage-board/api/provider?id=deepseek`);
+      const deepseekStaleResponse = await request(`${base}/usage-board/api/provider?id=deepseek-account`);
       const deepseekStaleMs = performance.now() - deepseekStaleStart;
       const deepseekStaleBody = bodyOf(deepseekStaleResponse);
       check('D3.1', 'a second expired provider (DeepSeek) is also served at once', deepseekStaleMs < 150, `${r(deepseekStaleMs)} ms`);
       check('D3.2', 'DeepSeek stale answer carries stale:true + refreshing:true', deepseekStaleBody?.stale === true && deepseekStaleBody?.refreshing === true, JSON.stringify({ stale: deepseekStaleBody?.stale, refreshing: deepseekStaleBody?.refreshing }));
 
-      const glmFreshResponse = await request(`${base}/usage-board/api/provider?id=glm`);
+      const glmFreshResponse = await request(`${base}/usage-board/api/provider?id=zai-coding-cn`);
       const glmFreshBody = bodyOf(glmFreshResponse);
       check('D3.3', 'the already-refreshed GLM sibling answers fresh (no stale flag) while DeepSeek is stale', glmFreshBody?.providers?.[0]?.status === 'ok' && glmFreshBody?.stale === undefined && glmFreshBody?.refreshing === undefined, JSON.stringify({ stale: glmFreshBody?.stale, refreshing: glmFreshBody?.refreshing, status: glmFreshBody?.providers?.[0]?.status }));
       const midHealth = tryJson((await request(`${base}/usage-board/api/health`)).text);
       const state = (id) => midHealth?.providers?.find((entry) => entry.id === id);
-      check('D3.4', 'health shows the stale provider refreshing and its siblings not', state('deepseek')?.status === 'stale' && state('deepseek')?.refreshing === true, `deepseek=${JSON.stringify(state('deepseek'))}`);
-      check('D3.5', 'GLM is fresh and refreshing:false while DeepSeek is still stale', state('glm')?.status === 'fresh' && state('glm')?.refreshing === false, `glm=${JSON.stringify(state('glm'))}`);
-      check('D3.6', 'Kimi is stale but NOT refreshing (nobody asked it to refresh, and its flags are its own)', state('kimi')?.status === 'stale' && state('kimi')?.refreshing === false, `kimi=${JSON.stringify(state('kimi'))}`);
+      check('D3.4', 'health shows the stale provider refreshing and its siblings not', state('deepseek-account')?.status === 'stale' && state('deepseek-account')?.refreshing === true, `deepseek=${JSON.stringify(state('deepseek-account'))}`);
+      check('D3.5', 'GLM is fresh and refreshing:false while DeepSeek is still stale', state('zai-coding-cn')?.status === 'fresh' && state('zai-coding-cn')?.refreshing === false, `glm=${JSON.stringify(state('zai-coding-cn'))}`);
+      check('D3.6', 'Kimi is stale but NOT refreshing (nobody asked it to refresh, and its flags are its own)', state('kimi-coding')?.status === 'stale' && state('kimi-coding')?.refreshing === false, `kimi=${JSON.stringify(state('kimi-coding'))}`);
 
-      const deepseekSettle = await waitSettled(base, 'deepseek');
+      const deepseekSettle = await waitSettled(base, 'deepseek-account');
       check('D3.7', 'DeepSeek\'s background refresh settles on its own', deepseekSettle.entry?.status === 'fresh', `after ${deepseekSettle.ms} ms: ${JSON.stringify(deepseekSettle.entry)}`);
-      const deepseekFresh = bodyOf(await request(`${base}/usage-board/api/provider?id=deepseek`));
+      const deepseekFresh = bodyOf(await request(`${base}/usage-board/api/provider?id=deepseek-account`));
       check('D3.8', 'the follow-up read finds a fresh number without another upstream wait', deepseekFresh?.stale === undefined && deepseekFresh?.providers?.[0]?.status === 'ok', JSON.stringify({ stale: deepseekFresh?.stale, status: deepseekFresh?.providers?.[0]?.status }));
 
       // The aggregate keeps its stale/refreshing flags when any row is stale.
@@ -531,7 +531,7 @@ async function scenarioStale() {
       const aggregateStale = bodyOf(await request(`${base}/usage-board/api/snapshot`));
       check('D4.1', 'the aggregate GET reports stale:true when every row has expired', aggregateStale?.stale === true, `stale=${JSON.stringify(aggregateStale?.stale)}, refreshing=${JSON.stringify(aggregateStale?.refreshing)}`);
       check('D4.2', 'the aggregate still returns all three cached rows (never blanks the board)', aggregateStale?.providers?.length === 3, `${aggregateStale?.providers?.length} row(s)`);
-      await Promise.all([waitSettled(base, 'deepseek'), waitSettled(base, 'glm'), waitSettled(base, 'kimi')]);
+      await Promise.all([waitSettled(base, 'deepseek-account'), waitSettled(base, 'zai-coding-cn'), waitSettled(base, 'kimi-coding')]);
     });
   } finally {
     await server.close();

@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import {
+  PROTOCOL_VERSION,
   PROVIDER_PATH,
   PROVIDER_QUERY_PARAM,
   REFRESH_PATH,
@@ -228,7 +229,7 @@ async function handleHealth(req, res, options) {
       ok: true,
       plugin: 'dsh-plugin-usage-board',
       version: options.version,
-      protocolVersion: 1,
+      protocolVersion: PROTOCOL_VERSION,
       ttlMs: options.snapshots.ttlMs,
       // Additive: whether the model-facing `usage_query` tool is configured and
       // actually registered in this process. A composition without a Tool
