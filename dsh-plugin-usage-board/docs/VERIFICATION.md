@@ -1446,3 +1446,87 @@ files are under `test/verify/**` plus this addendum (and nothing was staged or c
 - `docs/images/panel.png` was not touched by the verifier (not in the write scope). The recommended source is
   `test/verify/screenshots/106-panel-docs-crop.png` (1420x430 crop of the settled panel, sidebar/personal session
   names excluded), taken on the fixed tree.
+
+---
+
+## 10. Acceptance — OpenAI Codex provider (2026-11-20)
+
+**Scope:** `dsh-plugin-usage-board` 0.8.0 adds the fifth provider, `openai-codex`, as a **read-only**
+consumer of the OAuth document Codex Connect writes at `$DSH_HOME/.openai-codex-auth.json`. It does not
+import `dsh-codex-connect`, does not refresh the token, and does not write that file. The card appears in the
+sidebar panel and the standalone page, and the same row is queryable through `usage_query`.
+
+### 10.1 Roll-out finding: a 400 after the first reload
+
+The first reload showed the OpenAI Codex card but `GET /usage-board/api/provider?id=openai-codex` answered
+HTTP 400 `unknown-provider`, and `/usage-board/api/health` reported `version: 0.7.0` with only four providers.
+Cause: the browser bundle had been rebuilt in place (hardlink-updated) while the host half under the profile's
+installed bundle copy was still 0.7.0 and did not contain the new adapter files. `install_bundle` refused with
+`already-installed`; after the user removed and reinstalled the `my-dsh-plugins` bundle, the host reported
+0.8.0 and five providers. This was an installation-state issue, not an adapter or protocol defect.
+
+### 10.2 Offline and static checks
+
+| Check | Result |
+|---|---|
+| `npm --prefix dsh-plugin-usage-board run check` | **315/315 pass**, `build-client --check` clean |
+| `npm run check` at the repository root | **4/4 pass** |
+| `test/codex-auth.test.js` | fake temp-document reader, permissions, active account, no writes — pass |
+| `test/providers.parsing.test.js` openai-codex suite | live shape, 401 re-read/retry, 429/transport, malformed body/windows, additional buckets, no-write — pass |
+| `test/tool.test.js` | `usage_query` enum and formatting include `openai-codex`; unfiltered call returns five services — pass |
+| `test/client-bundle.test.js` | card renders plan + both percent-only windows; `usageProviderForRoute("openai-codex") === null` (no duplicate composer ring) — pass |
+| `test/dashboard-gate.test.js` | five-provider page order, hidden unconfigured slot — pass |
+| secret scans in tests | no fake access token / account id in any row |
+
+The offline suite is fully mocked. No real token is read by `npm test`; the end-to-end `apply` test points
+`DSH_HOME` at an empty temporary directory.
+
+### 10.3 Live verification
+
+`node test/providers.live.mjs --codex` (opt-in; the token is read only for the leak scan and never printed)
+exited 0 and returned:
+
+```
+OpenAI Codex (openai-codex)
+status : ok
+plan   : ChatGPT Plus
+window : openai-codex.5h      0% used, reset 2026-11-20T11:54:16Z
+window : openai-codex.weekly 89% used, reset 2026-11-22T02:37:09Z
+```
+
+The installed host at `http://127.0.0.1:63004` then served the same values:
+
+- `/usage-board/api/health`: `version: 0.8.0`, five providers including `openai-codex`, `tool.registered: true`.
+- `/usage-board/api/provider?id=openai-codex`: `status: ok`, `plan: ChatGPT Plus`, `openai-codex.5h`
+  (`percent: 0`), `openai-codex.weekly` (`percent: 89`), `account: null`, `meta.source: wham-usage-api`.
+- `usage_query({ provider: "openai-codex" })` returned that row; `usage_query({})` returned five services.
+
+### 10.4 UI and privacy checks
+
+The standalone page (same `panel.js` renderer as the sidebar) was inspected in the browser: the fourth card
+read **OpenAI Codex / 正常** with **套餐：ChatGPT Plus**, **5 小时窗口 已用 0.0% · 19:56 重置（5 小时后）**,
+and **每周窗口 已用 89.0% · 2 天后重置**; the footer reported **插件 v0.8.0 · 缓存 60 秒 · 协议 v1**. This
+round's capture is deliberately not checked in — the readings above are the record for this surface. The DSH
+sidebar panel itself was confirmed by the user but not screenshotted either, because the desktop Web GUI
+requires its authenticated URL; both surfaces read the same host rows.
+
+The host's provider, snapshot and health bodies were checked against the live OAuth document:
+**no access token, no account id, no refresh field and no email field** appeared in any of them. The OAuth
+document was byte-identical (same content and mtime) before and after the reads and remains mode `0600`.
+`credits` and `spend_control.individual_limit` are not projected (the current account reports both empty;
+the protocol has no currency-neutral balance slot).
+
+The composer strip was not switched to a Codex model in this round (that would change the session route and
+could consume quota). The no-duplicate rule is pinned statically:
+`usageProviderForRoute("openai-codex") === null`, because Codex Connect already renders its own GPT quota
+ring in the same slot.
+
+### 10.5 Residual limitations
+
+- The OpenAI Codex OAuth access token lasts about 10 days and is refreshed **on demand** by Codex Connect.
+  After 10 days without any Codex Connect activity, the card shows `codexReauth` until the user opens Codex
+  Connect's account page or uses a Codex model. This is the accepted cost of the read-only design.
+- `chatgpt.com/backend-api/wham/usage` is used by the official Codex client but is not a public documented
+  API; shape changes degrade to `invalid-response` / `codexAuthFile`, never to invented numbers.
+- The sidebar panel screenshot was not captured; the user's live confirmation and the shared renderer /
+  host row are the evidence for that surface.
