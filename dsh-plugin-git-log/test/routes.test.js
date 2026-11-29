@@ -166,6 +166,7 @@ test("routes serve overview, commits, commit detail, and file diff end-to-end", 
     ],
     totalFiles: 2,
     truncated: false,
+    counts: { conflict: 0, staged: 1, unstaged: 0, untracked: 1 },
   });
   const noChangesHeader = await invoke("GET", `${CHANGES_PATH}?cwd=${encodeURIComponent(dir)}`);
   assert.equal(noChangesHeader.status, 403);

@@ -28,6 +28,7 @@ const SHORTCUT_ID = "workspace.gitLog";
 const PAGE_SIZE = 50;
 const AUTO_REFRESH_MIN_GAP_MS = 4000;
 const WIDE_LAYOUT_MIN_PX = 720;
+const CHANGES_DISPLAY_LIMIT = 500;
 let nextChangesTooltipId = 0;
 
 const GRAPH_PALETTE = [
@@ -69,22 +70,40 @@ const LOCALES = {
     "view.history": "提交历史",
     "view.changes": "工作区状态",
     "changes.loading": "正在读取工作区状态…",
-    "changes.scopeNote": "只读状态清单，不显示 Diff 或文件正文；逐条显示 Git 状态，右侧标注修改类型。",
+    "changes.scopeNote": "只读状态清单，不显示 Diff 或文件正文；悬停槽位可查看对应修改类型。",
     "changes.clean": "工作区是干净的！",
     "changes.groupTruncated": "仅显示前 {shown} 项，共 {total} 项。",
+    "changes.groupTruncatedPriority": "仅显示 {shown} 项，共 {total} 项；优先保留冲突与已暂存记录。",
     "changes.directory": "目录",
+    "changes.filter.label": "筛选工作区状态",
+    "changes.filter.all": "全部",
+    "changes.filter.conflict": "冲突",
+    "changes.filter.staged": "已暂存",
+    "changes.filter.unstaged": "未暂存",
+    "changes.filter.untracked": "未追踪",
+    "changes.filter.result": "显示 {shown} / {total} 项",
+    "changes.filter.partial": "显示 {shown} / {total} 项（受列表上限影响）",
+    "changes.filter.empty": "该分类没有可显示的状态记录。",
     "changes.status.staged": "已暂存{type}",
     "changes.status.unstaged": "未暂存{type}",
     "changes.status.both": "已暂存{index} · 未暂存{worktree}",
-    "changes.status.conflict": "冲突（{xy}）",
+    "changes.status.conflictDetail": "冲突（{xy}）：{semantic}",
     "changes.status.untracked": "未追踪",
+    "changes.status.intentToAdd": "未暂存新增（意向追踪）",
+    "changes.conflict.bothModified": "双方修改",
+    "changes.conflict.bothAdded": "双方新增",
+    "changes.conflict.bothDeleted": "双方删除",
+    "changes.conflict.addedByUs": "我方新增",
+    "changes.conflict.addedByThem": "对方新增",
+    "changes.conflict.deletedByUs": "我方删除",
+    "changes.conflict.deletedByThem": "对方删除",
+    "changes.conflict.unknown": "未合并冲突",
     "changes.type.added": "新增",
     "changes.type.modified": "修改",
     "changes.type.deleted": "删除",
     "changes.type.renamed": "重命名",
     "changes.type.copied": "复制",
     "changes.type.typeChange": "类型变更",
-    "changes.type.unmerged": "未合并",
     "changes.error.timeout": "读取 Git 状态超时，请重试。",
     "changes.error.metadataLimit": "Git 状态数据量过大，无法完整读取；请在仓库外清理部分未追踪文件后重试。",
     "changes.error.gitMissing": "宿主环境未检测到 git 命令。",
@@ -92,7 +111,7 @@ const LOCALES = {
     "changes.error.unavailable": "状态清单不可用，请重载插件后重试。",
     "header.detached": "游离 HEAD",
     "header.unborn": "无提交",
-    "header.dirtyTooltip": "工作区有未提交变更：已暂存 {staged}、已修改 {modified}、未跟踪 {untracked}、冲突 {conflicted}",
+    "header.dirtyTooltip": "工作区有未提交变更：已暂存 {staged}、已修改 {modified}、未追踪 {untracked}、冲突 {conflicted}",
     "header.dirtyShort": "{total} 项变更",
     "ref.currentHead": "当前分支",
     "ref.allBranches": "全部分支与标签 (--all)",
@@ -161,22 +180,40 @@ const LOCALES = {
     "view.history": "History",
     "view.changes": "Workspace status",
     "changes.loading": "Reading workspace status…",
-    "changes.scopeNote": "Read-only status list without diffs or file contents. Each Git record is listed with its change type on the right.",
+    "changes.scopeNote": "Read-only status list without diffs or file contents; hover a slot for its change type.",
     "changes.clean": "Working tree is clean!",
     "changes.groupTruncated": "Showing first {shown} of {total} entries.",
+    "changes.groupTruncatedPriority": "Showing {shown} of {total} entries; conflicts and staged changes are kept first.",
     "changes.directory": "Directory",
+    "changes.filter.label": "Filter workspace status",
+    "changes.filter.all": "All",
+    "changes.filter.conflict": "Conflicts",
+    "changes.filter.staged": "Staged",
+    "changes.filter.unstaged": "Unstaged",
+    "changes.filter.untracked": "Untracked",
+    "changes.filter.result": "Showing {shown} of {total}",
+    "changes.filter.partial": "Showing {shown} of {total} (limited by the display cap)",
+    "changes.filter.empty": "No displayable records in this category.",
     "changes.status.staged": "Staged {type}",
     "changes.status.unstaged": "Unstaged {type}",
     "changes.status.both": "Staged {index} · unstaged {worktree}",
-    "changes.status.conflict": "Conflict ({xy})",
+    "changes.status.conflictDetail": "Conflict ({xy}): {semantic}",
     "changes.status.untracked": "Untracked",
+    "changes.status.intentToAdd": "Unstaged addition (intent-to-add)",
+    "changes.conflict.bothModified": "both modified",
+    "changes.conflict.bothAdded": "both added",
+    "changes.conflict.bothDeleted": "both deleted",
+    "changes.conflict.addedByUs": "added by us",
+    "changes.conflict.addedByThem": "added by them",
+    "changes.conflict.deletedByUs": "deleted by us",
+    "changes.conflict.deletedByThem": "deleted by them",
+    "changes.conflict.unknown": "unmerged conflict",
     "changes.type.added": "addition",
     "changes.type.modified": "modification",
     "changes.type.deleted": "deletion",
     "changes.type.renamed": "rename",
     "changes.type.copied": "copy",
     "changes.type.typeChange": "type change",
-    "changes.type.unmerged": "unmerged",
     "changes.error.timeout": "Reading Git status timed out. Try again.",
     "changes.error.metadataLimit": "Git status exceeded the metadata limit. Reduce untracked files outside the plugin and retry.",
     "changes.error.gitMissing": "Git executable not found on host.",
@@ -240,39 +277,290 @@ const CHANGE_TYPE_KEYS = {
   R: "renamed",
   C: "copied",
   T: "typeChange",
-  U: "unmerged",
 };
+
+const CONFLICT_LABEL_KEYS = {
+  UU: "bothModified",
+  AA: "bothAdded",
+  DD: "bothDeleted",
+  AU: "addedByUs",
+  UA: "addedByThem",
+  DU: "deletedByUs",
+  UD: "deletedByThem",
+};
+
+function isConflictStatus(xy) {
+  const indexStatus = xy[0];
+  const workTreeStatus = xy[1];
+  return indexStatus === "U"
+    || workTreeStatus === "U"
+    || (indexStatus === "A" && workTreeStatus === "A")
+    || (indexStatus === "D" && workTreeStatus === "D");
+}
+
+function isActiveStatus(code) {
+  return code !== " " && code !== "?" && code !== "!";
+}
 
 function changeTypeName(code, t) {
   const key = CHANGE_TYPE_KEYS[code];
   return key ? t(`changes.type.${key}`) : code;
 }
 
+function changeActionClass(code) {
+  if (code === "A") return "A";
+  if (code === "M" || code === "T") return "M";
+  if (code === "D") return "D";
+  if (code === "R" || code === "C") return "R";
+  return "unknown";
+}
+
 function describeChangeStatus(file, t) {
   const xy = file.xy;
-  const indexStatus = xy[0];
-  const workTreeStatus = xy[1];
-  if (xy === "??") return { label: t("changes.status.untracked"), conflict: false };
-  const conflict = indexStatus === "U"
-    || workTreeStatus === "U"
-    || (indexStatus === "A" && workTreeStatus === "A")
-    || (indexStatus === "D" && workTreeStatus === "D");
-  if (conflict) return { label: t("changes.status.conflict", { xy }), conflict: true };
-
-  const staged = indexStatus !== " " && indexStatus !== "?" && indexStatus !== "!";
-  const unstaged = workTreeStatus !== " " && workTreeStatus !== "?" && workTreeStatus !== "!";
-  if (staged && unstaged) {
+  if (xy === "??") {
     return {
-      label: t("changes.status.both", {
-        index: changeTypeName(indexStatus, t),
-        worktree: changeTypeName(workTreeStatus, t),
-      }),
+      label: t("changes.status.untracked"),
       conflict: false,
+      untracked: true,
+      conflictLabel: "",
+      indexCode: "",
+      worktreeCode: "",
+      indexLabel: "",
+      worktreeLabel: "",
+      stage: "untracked",
     };
   }
-  if (staged) return { label: t("changes.status.staged", { type: changeTypeName(indexStatus, t) }), conflict: false };
-  if (unstaged) return { label: t("changes.status.unstaged", { type: changeTypeName(workTreeStatus, t) }), conflict: false };
-  return { label: xy, conflict: false };
+  if (isConflictStatus(xy)) {
+    const semanticKey = CONFLICT_LABEL_KEYS[xy];
+    const semantic = semanticKey
+      ? t(`changes.conflict.${semanticKey}`)
+      : t("changes.conflict.unknown");
+    return {
+      label: t("changes.status.conflictDetail", { xy, semantic }),
+      conflict: true,
+      untracked: false,
+      conflictLabel: semantic,
+      indexCode: "",
+      worktreeCode: "",
+      indexLabel: "",
+      worktreeLabel: "",
+      stage: "conflict",
+    };
+  }
+
+  const indexStatus = xy[0];
+  const workTreeStatus = xy[1];
+  const indexCode = isActiveStatus(indexStatus) ? indexStatus : "";
+  const worktreeCode = isActiveStatus(workTreeStatus) ? workTreeStatus : "";
+  if (indexCode && worktreeCode) {
+    return {
+      label: t("changes.status.both", {
+        index: changeTypeName(indexCode, t),
+        worktree: changeTypeName(worktreeCode, t),
+      }),
+      conflict: false,
+      untracked: false,
+      conflictLabel: "",
+      indexCode,
+      worktreeCode,
+      indexLabel: t("changes.status.staged", { type: changeTypeName(indexCode, t) }),
+      worktreeLabel: t("changes.status.unstaged", { type: changeTypeName(worktreeCode, t) }),
+      stage: "both",
+    };
+  }
+  if (indexCode) {
+    return {
+      label: t("changes.status.staged", { type: changeTypeName(indexCode, t) }),
+      conflict: false,
+      untracked: false,
+      conflictLabel: "",
+      indexCode,
+      worktreeCode: "",
+      indexLabel: t("changes.status.staged", { type: changeTypeName(indexCode, t) }),
+      worktreeLabel: "",
+      stage: "staged",
+    };
+  }
+  if (worktreeCode) {
+    const label = xy === " A"
+      ? t("changes.status.intentToAdd")
+      : t("changes.status.unstaged", { type: changeTypeName(worktreeCode, t) });
+    return {
+      label,
+      conflict: false,
+      untracked: false,
+      conflictLabel: "",
+      indexCode: "",
+      worktreeCode,
+      indexLabel: "",
+      worktreeLabel: label,
+      stage: "unstaged",
+    };
+  }
+  return {
+    label: xy,
+    conflict: false,
+    untracked: false,
+    conflictLabel: "",
+    indexCode: "",
+    worktreeCode: "",
+    indexLabel: "",
+    worktreeLabel: "",
+    stage: "unknown",
+  };
+}
+
+function isChangesEntry(file) {
+  return Boolean(
+    file
+    && typeof file.xy === "string"
+    && file.xy.length === 2
+    && typeof file.path === "string"
+    && file.path.length > 0
+    && (file.oldPath === null || (typeof file.oldPath === "string" && file.oldPath.length > 0))
+    && (file.kind === "file" || file.kind === "directory"),
+  );
+}
+
+function countVisibleChanges(files) {
+  const counts = { conflict: 0, staged: 0, unstaged: 0, untracked: 0 };
+  for (const file of files) {
+    const xy = file.xy;
+    if (isConflictStatus(xy)) {
+      counts.conflict += 1;
+    } else if (xy === "??") {
+      counts.untracked += 1;
+    } else {
+      if (isActiveStatus(xy[0])) counts.staged += 1;
+      if (isActiveStatus(xy[1])) counts.unstaged += 1;
+    }
+  }
+  return counts;
+}
+
+function matchesChangesFilter(file, filter) {
+  if (filter === "all") return true;
+  if (filter === "untracked") return file.xy === "??";
+  if (filter === "conflict") return isConflictStatus(file.xy);
+  if (isConflictStatus(file.xy)) return false;
+  if (filter === "staged") return isActiveStatus(file.xy[0]);
+  if (filter === "unstaged") return isActiveStatus(file.xy[1]);
+  return true;
+}
+
+function resolveChangesSnapshot(data) {
+  const invalid = {
+    valid: false,
+    ready: false,
+    files: [],
+    totalFiles: 0,
+    truncated: false,
+    counts: null,
+    priorityActive: false,
+  };
+  if (!data || data.state !== "ready") return invalid;
+
+  const entries = data.entries;
+  if (
+    !entries
+    || !Array.isArray(entries.files)
+    || !Number.isInteger(entries.totalFiles)
+    || entries.totalFiles < 0
+  ) {
+    return { ...invalid, ready: true };
+  }
+  const totalFiles = entries.totalFiles;
+  const files = entries.files;
+  if (
+    files.length !== Math.min(totalFiles, CHANGES_DISPLAY_LIMIT)
+    || !files.every(isChangesEntry)
+    || typeof entries.truncated !== "boolean"
+    || entries.truncated !== (totalFiles > files.length)
+  ) {
+    return { ...invalid, ready: true };
+  }
+
+  let priorityFiles = null;
+  if (entries.priorityFiles !== undefined) {
+    if (
+      entries.truncated !== true
+      || !Array.isArray(entries.priorityFiles)
+      || entries.priorityFiles.length !== CHANGES_DISPLAY_LIMIT
+      || !entries.priorityFiles.every(isChangesEntry)
+    ) {
+      return { ...invalid, ready: true };
+    }
+    priorityFiles = entries.priorityFiles;
+  }
+
+  let counts = null;
+  if (entries.counts !== undefined) {
+    const rawCounts = entries.counts;
+    const keys = ["conflict", "staged", "unstaged", "untracked"];
+    if (
+      !rawCounts
+      || typeof rawCounts !== "object"
+      || !keys.every((key) => Number.isInteger(rawCounts[key]) && rawCounts[key] >= 0 && rawCounts[key] <= totalFiles)
+      || rawCounts.conflict + rawCounts.untracked > totalFiles
+    ) {
+      return { ...invalid, ready: true };
+    }
+    const selected = priorityFiles ?? files;
+    const visibleCounts = countVisibleChanges(selected);
+    const consistent = keys.every((key) => (
+      entries.truncated ? rawCounts[key] >= visibleCounts[key] : rawCounts[key] === visibleCounts[key]
+    ));
+    if (!consistent) return { ...invalid, ready: true };
+
+    // The omitted records must be able to account for the difference between
+    // full counts and the selected display. Conflicts and untracked entries are
+    // mutually exclusive with staged/unstaged entries; staged and unstaged may
+    // overlap on the same record, so only max(staged, unstaged) new records are
+    // required to realize those counts.
+    const omittedTotal = totalFiles - selected.length;
+    const omittedConflict = rawCounts.conflict - visibleCounts.conflict;
+    const omittedUntracked = rawCounts.untracked - visibleCounts.untracked;
+    const omittedStaged = rawCounts.staged - visibleCounts.staged;
+    const omittedUnstaged = rawCounts.unstaged - visibleCounts.unstaged;
+    if (
+      omittedTotal < 0
+      || omittedConflict < 0
+      || omittedUntracked < 0
+      || omittedStaged < 0
+      || omittedUnstaged < 0
+    ) {
+      return { ...invalid, ready: true };
+    }
+    // Every omitted porcelain record belongs to at least one category (the
+    // only ignored-entry record, !!, is filtered by the Host). Conflicts and
+    // untracked records are disjoint. A staged and an unstaged count may be
+    // satisfied by the same record or by two distinct records, so the covered
+    // record range is [max(staged, unstaged), staged + unstaged].
+    const omittedBase = omittedConflict + omittedUntracked;
+    const omittedMin = omittedBase + Math.max(omittedStaged, omittedUnstaged);
+    const omittedMax = omittedBase + omittedStaged + omittedUnstaged;
+    if (omittedTotal < omittedMin || omittedTotal > omittedMax) {
+      return { ...invalid, ready: true };
+    }
+    counts = {
+      conflict: rawCounts.conflict,
+      staged: rawCounts.staged,
+      unstaged: rawCounts.unstaged,
+      untracked: rawCounts.untracked,
+    };
+  } else if (priorityFiles) {
+    return { ...invalid, ready: true };
+  }
+
+  return {
+    valid: true,
+    ready: true,
+    files: priorityFiles ?? files,
+    totalFiles,
+    truncated: entries.truncated,
+    counts,
+    priorityActive: Boolean(priorityFiles),
+  };
 }
 
 function makeFallbackTranslate() {
@@ -389,6 +677,7 @@ async function fetchGitJson(path, queryObj, signal) {
   } catch {
     const error = new Error(`HTTP ${res.status}`);
     error.httpStatus = res.status;
+    error.invalidResponse = true;
     throw error;
   }
   if (!res.ok || !payload || payload.ok === false) {
@@ -399,6 +688,74 @@ async function fetchGitJson(path, queryObj, signal) {
     throw error;
   }
   return payload;
+}
+
+const OVERVIEW_STATES = new Set([
+  "ready",
+  "no-workspace",
+  "dir-missing",
+  "git-missing",
+  "not-git",
+  "bare-repo",
+]);
+
+function isValidOverviewPayload(data) {
+  if (
+    !data
+    || typeof data !== "object"
+    || data.ok !== true
+    || typeof data.state !== "string"
+    || !OVERVIEW_STATES.has(data.state)
+  ) {
+    return false;
+  }
+  if (data.state !== "ready") return true;
+  const head = data.head;
+  const status = data.status;
+  return typeof data.cwd === "string"
+    && typeof data.repoRoot === "string"
+    && typeof data.repoName === "string"
+    && head !== null
+    && typeof head === "object"
+    && typeof head.branch === "string"
+    && typeof head.oid === "string"
+    && typeof head.detached === "boolean"
+    && typeof head.unborn === "boolean"
+    && status !== null
+    && typeof status === "object"
+    && typeof status.dirty === "boolean"
+    && Number.isInteger(status.staged)
+    && Number.isInteger(status.modified)
+    && Number.isInteger(status.untracked)
+    && Number.isInteger(status.conflicted)
+    && Number.isInteger(status.total)
+    && Array.isArray(data.branches)
+    && data.branches.every((branch) => (
+      branch !== null
+      && typeof branch === "object"
+      && typeof branch.name === "string"
+      && typeof branch.ref === "string"
+      && typeof branch.oid === "string"
+      && (branch.kind === "local" || branch.kind === "remote")
+      && typeof branch.current === "boolean"
+      && typeof branch.upstream === "string"
+      && Number.isFinite(branch.ahead)
+      && Number.isFinite(branch.behind)
+    ))
+    && Array.isArray(data.tags)
+    && data.tags.every((tag) => (
+      tag !== null
+      && typeof tag === "object"
+      && typeof tag.name === "string"
+      && typeof tag.ref === "string"
+      && typeof tag.oid === "string"
+    ));
+}
+
+function canSoftPreserveOverview(err) {
+  if (!err || err.invalidResponse) return false;
+  if (!Number.isInteger(err.httpStatus)) return true;
+  return err.httpStatus >= 500 && err.httpStatus < 600;
 }
 
 function formatRelativeTime(unixSec, translate) {
@@ -873,6 +1230,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     const listPaneRef = useRef(null);
     const searchInputRef = useRef(null);
     const overviewAbortRef = useRef(null);
+    const overviewContextRef = useRef("");
     const commitsAbortRef = useRef(null);
     const detailAbortRef = useRef(null);
     const changesAbortRef = useRef(null);
@@ -881,6 +1239,12 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     const diffInFlightRef = useRef(new Set());
     const copyTimerRef = useRef(null);
     const lastRefreshAtRef = useRef(0);
+    const changesPaneRef = useRef(null);
+    const changesFilterBarRef = useRef(null);
+    const changesFilterAllRef = useRef(null);
+    const changesFilterFocusRef = useRef(false);
+    const changeBadgeTipTimerRef = useRef(null);
+    const changeRowRefsRef = useRef([]);
 
     const contextKey = JSON.stringify([sessionId, cwd ?? ""]);
     const [activeView, setActiveView] = useState("history");
@@ -902,6 +1266,33 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       && !changesTooltipDismissed
       && (changesTooltipHover || changesTooltipFocus);
     const [changesState, setChangesState] = useState(() => createEmptyChangesState(contextKey));
+    const [changesFilter, setChangesFilter] = useState("all");
+    const [activeChangeRow, setActiveChangeRow] = useState(0);
+    const [changeBadgeTip, setChangeBadgeTip] = useState(null);
+    const changesSnapshot = useMemo(
+      () => resolveChangesSnapshot(changesState.contextKey === contextKey ? changesState.data : null),
+      [changesState.contextKey, changesState.data, contextKey],
+    );
+    const clearChangeBadgeTipTimer = useCallback(() => {
+      if (changeBadgeTipTimerRef.current !== null) {
+        clearTimeout(changeBadgeTipTimerRef.current);
+        changeBadgeTipTimerRef.current = null;
+      }
+    }, []);
+    const dismissChangeBadgeTip = useCallback(() => {
+      clearChangeBadgeTipTimer();
+      setChangeBadgeTip(null);
+    }, [clearChangeBadgeTipTimer]);
+    const scheduleDismissChangeBadgeTip = useCallback(() => {
+      clearChangeBadgeTipTimer();
+      changeBadgeTipTimerRef.current = setTimeout(() => {
+        changeBadgeTipTimerRef.current = null;
+        setChangeBadgeTip(null);
+      }, 160);
+    }, [clearChangeBadgeTipTimer]);
+    const keepChangeBadgeTip = useCallback(() => {
+      clearChangeBadgeTipTimer();
+    }, [clearChangeBadgeTipTimer]);
     const [selectedRef, setSelectedRef] = useState(HEAD_REF);
     const [searchOpen, setSearchOpen] = useState(false);
     const [draftQuery, setDraftQuery] = useState("");
@@ -929,6 +1320,32 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     useEffect(() => {
       ensureStyles();
     }, []);
+
+    // If a refresh removes the active filter category (or makes counts
+    // unavailable), do not strand the user on an invisible selected filter.
+    useEffect(() => {
+      setActiveChangeRow((current) => Math.min(current, Math.max(0, changesSnapshot.files.length - 1)));
+    }, [changesSnapshot.files.length]);
+
+    useEffect(() => {
+      if (changesFilter === "all") return undefined;
+      const counts = changesSnapshot.counts;
+      if (counts && counts[changesFilter] > 0) return undefined;
+      // Only move focus if it was actually inside the filter bar. The selected
+      // zero-count pill stays mounted for this render, so a focused category
+      // can hand off to "All" instead of dropping focus with the button.
+      const hadFocus = changesFilterFocusRef.current;
+      changesFilterFocusRef.current = false;
+      setChangesFilter("all");
+      setActiveChangeRow(0);
+      if (!hadFocus) return undefined;
+      // "All" (or the pane, when counts disappeared) is already mounted in
+      // this commit. Focus it synchronously; a deferred callback would be
+      // cancelled by the state-update cleanup before it could run.
+      const target = changesFilterAllRef.current ?? changesPaneRef.current;
+      target?.focus?.();
+      return undefined;
+    }, [changesFilter, changesSnapshot]);
 
     useEffect(() => {
       const el = rootRef.current;
@@ -974,29 +1391,43 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       changesAbortRef.current?.abort();
       changesGenerationRef.current += 1;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (changeBadgeTipTimerRef.current !== null) clearTimeout(changeBadgeTipTimerRef.current);
       diffInFlightRef.current.clear();
     }, [tab.id]);
 
-    const loadOverview = useCallback(async (targetCwd, targetSessionId) => {
+    const loadOverview = useCallback(async (targetCwd, targetSessionId, options = {}) => {
       overviewAbortRef.current?.abort();
       if (!targetCwd) {
         setOverviewState({ loading: false, data: { state: "no-workspace" }, error: null });
         return null;
       }
+      const targetContextKey = JSON.stringify([targetSessionId, targetCwd]);
       const ac = new AbortController();
       overviewAbortRef.current = ac;
       setOverviewState((prev) => ({ loading: true, data: prev.data, error: null }));
       try {
         const data = await fetchGitJson(OVERVIEW_PATH, { cwd: targetCwd, sessionId: targetSessionId }, ac.signal);
         if (ac.signal.aborted) return null;
+        if (!isValidOverviewPayload(data)) {
+          const error = new Error("Invalid overview response.");
+          error.invalidResponse = true;
+          throw error;
+        }
+        overviewContextRef.current = targetContextKey;
+        // A successful non-ready response is authoritative and must replace the
+        // old snapshot; only request-level failures may be treated as soft.
         setOverviewState({ loading: false, data, error: null });
         return data;
       } catch (err) {
         if (ac.signal.aborted) return null;
-        setOverviewState({
-          loading: false,
-          data: null,
-          error: err instanceof Error ? err.message : String(err),
+        const message = err instanceof Error ? err.message : String(err);
+        setOverviewState((prev) => {
+          const canPreserve = options.soft === true
+            && canSoftPreserveOverview(err)
+            && overviewContextRef.current === targetContextKey
+            && prev.data?.state === "ready";
+          if (canPreserve) return { loading: false, data: prev.data, error: null };
+          return { loading: false, data: null, error: message };
         });
         return null;
       }
@@ -1015,6 +1446,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
         return null;
       }
       changesAbortRef.current?.abort();
+      dismissChangeBadgeTip();
       if (!targetCwd) {
         setChangesState(createEmptyChangesState(targetContextKey));
         return null;
@@ -1024,9 +1456,18 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       const requestId = changesRequestIdRef.current + 1;
       changesRequestIdRef.current = requestId;
       changesAbortRef.current = ac;
-      setChangesState({
-        ...createEmptyChangesState(targetContextKey),
-        loading: true,
+      setChangesState((prev) => {
+        const preserve = prev.contextKey === targetContextKey
+          && prev.data?.state === "ready"
+          && !prev.error;
+        const base = preserve ? prev : createEmptyChangesState(targetContextKey);
+        return {
+          ...base,
+          loading: true,
+          error: null,
+          errorCode: null,
+          httpStatus: null,
+        };
       });
 
       const isCurrent = () => (
@@ -1044,6 +1485,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           ac.signal,
         );
         if (!isCurrent() || ac.signal.aborted) return null;
+        dismissChangeBadgeTip();
         setChangesState({
           contextKey: targetContextKey,
           loading: false,
@@ -1055,6 +1497,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
         return data;
       } catch (err) {
         if (!isCurrent() || ac.signal.aborted) return null;
+        dismissChangeBadgeTip();
         setChangesState({
           contextKey: targetContextKey,
           loading: false,
@@ -1069,7 +1512,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           changesAbortRef.current = null;
         }
       }
-    }, []);
+    }, [dismissChangeBadgeTip]);
 
     const loadCommits = useCallback(async (opts) => {
       const {
@@ -1171,8 +1614,12 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       activeViewRef.current = "history";
       setActiveView("history");
       changesGenerationRef.current += 1;
+      overviewContextRef.current = "";
       changesAbortRef.current?.abort();
       setChangesState(createEmptyChangesState(contextKey));
+      setChangesFilter("all");
+      setActiveChangeRow(0);
+      dismissChangeBadgeTip();
       setSelectedRef(HEAD_REF);
       setDraftQuery("");
       setAppliedQuery("");
@@ -1256,7 +1703,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       lastRefreshAtRef.current = Date.now();
       const generation = changesGenerationRef.current;
       await Promise.all([
-        loadOverview(cwd, sessionId),
+        loadOverview(cwd, sessionId, { soft: true }),
         loadChanges(cwd, sessionId, generation),
       ]);
     }, [cwd, sessionId, loadOverview, loadChanges]);
@@ -1279,8 +1726,13 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       setChangesTooltipHover(false);
       setChangesTooltipFocus(false);
       setChangesTooltipDismissed(false);
+      dismissChangeBadgeTip();
+      if (nextView === "changes") {
+        setChangesFilter("all");
+        setActiveChangeRow(0);
+      }
       setActiveView(nextView);
-    }, []);
+    }, [dismissChangeBadgeTip]);
 
     useEffect(() => {
       if (
@@ -1304,7 +1756,25 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       setChangesTooltipHover(false);
       setChangesTooltipFocus(false);
       setChangesTooltipDismissed(false);
-    }, [tab.visible, repoState]);
+      dismissChangeBadgeTip();
+    }, [tab.visible, repoState, dismissChangeBadgeTip]);
+
+    useEffect(() => {
+      if (
+        !changeBadgeTip
+        || typeof document === "undefined"
+        || typeof document.addEventListener !== "function"
+        || typeof document.removeEventListener !== "function"
+      ) return;
+      const handleEscape = (event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        dismissChangeBadgeTip();
+      };
+      document.addEventListener("keydown", handleEscape, true);
+      return () => document.removeEventListener("keydown", handleEscape, true);
+    }, [changeBadgeTip, dismissChangeBadgeTip]);
 
     useEffect(
       () => tab.actions.bindCommands({ refresh: () => { void refreshCurrentView(); } }),
@@ -1581,8 +2051,16 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           "data-git-log-view": view,
           onClick: () => switchView(view),
           onMouseEnter: view === "history" ? () => setChangesTooltipHover(false) : undefined,
+          onPointerDown: view === "changes" ? () => setChangesTooltipFocus(false) : undefined,
           onFocus: view === "changes"
-            ? () => {
+            ? (event) => {
+              let focusVisible = false;
+              try {
+                focusVisible = Boolean(event?.currentTarget?.matches?.(":focus-visible"));
+              } catch {
+                focusVisible = false;
+              }
+              if (!focusVisible) return;
               setChangesTooltipDismissed(false);
               setChangesTooltipFocus(true);
             }
@@ -2041,34 +2519,239 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           : currentChangesState.errorCode === "git-error"
             ? t("changes.error.gitError")
             : currentChangesState.error;
-
-    const changesEntries = changesData?.entries;
-    const changesEntriesValid = Boolean(
-      changesEntries
-      && Array.isArray(changesEntries.files)
-      && Number.isInteger(changesEntries.totalFiles)
-      && changesEntries.totalFiles >= 0
-      && changesEntries.totalFiles >= changesEntries.files.length
-      && typeof changesEntries.truncated === "boolean"
-      && changesEntries.truncated === (changesEntries.totalFiles > changesEntries.files.length)
-      && (changesEntries.totalFiles === 0 || changesEntries.files.length > 0)
-      && changesEntries.files.every((file) => (
-        typeof file?.xy === "string"
-        && file.xy.length === 2
-        && typeof file?.path === "string"
-        && file.path.length > 0
-        && (file.oldPath === null || (typeof file.oldPath === "string" && file.oldPath.length > 0))
-        && (file.kind === "file" || file.kind === "directory")
-      )),
-    );
-    const changesProtocolErrorText = changesData && !changesEntriesValid
+    const changesProtocolErrorText = changesData && !changesSnapshot.valid
       ? t("changes.error.unavailable")
       : null;
-    const changesEntryFiles = changesEntriesValid ? changesEntries.files : [];
-    const changesEntryTotal = changesEntriesValid ? changesEntries.totalFiles : 0;
-    const changesContent = !changesEntriesValid
+    const changesUsable = Boolean(changesData && changesSnapshot.valid);
+    const changesCounts = changesSnapshot.counts;
+    const changesEntryViews = changesSnapshot.valid
+      ? changesSnapshot.files.map((file) => ({ file, status: describeChangeStatus(file, t) }))
+      : [];
+    const currentChangesFilter = changesCounts
+      && (changesFilter === "all" || changesCounts[changesFilter] > 0)
+      ? changesFilter
+      : "all";
+    const filteredChanges = currentChangesFilter === "all"
+      ? changesEntryViews
+      : changesEntryViews.filter(({ file }) => matchesChangesFilter(file, currentChangesFilter));
+    const activeChangeRowIndex = filteredChanges.length > 0
+      ? Math.min(activeChangeRow, filteredChanges.length - 1)
+      : -1;
+    const currentFilterTotal = currentChangesFilter === "all"
+      ? changesSnapshot.totalFiles
+      : changesCounts?.[currentChangesFilter] ?? 0;
+    const filterPartial = currentChangesFilter !== "all" && currentFilterTotal > filteredChanges.length;
+    const filterEmpty = currentChangesFilter !== "all" && currentFilterTotal === 0;
+
+    const filterDefinitions = changesCounts
+      ? [
+        { key: "all", label: t("changes.filter.all"), count: changesSnapshot.totalFiles },
+        { key: "conflict", label: t("changes.filter.conflict"), count: changesCounts.conflict },
+        { key: "staged", label: t("changes.filter.staged"), count: changesCounts.staged },
+        { key: "unstaged", label: t("changes.filter.unstaged"), count: changesCounts.unstaged },
+        { key: "untracked", label: t("changes.filter.untracked"), count: changesCounts.untracked },
+      ].filter((item) => item.key === "all" || item.count > 0 || item.key === changesFilter)
+      : [];
+
+    const changesFilterBar = changesCounts
+      ? h(
+        "div",
+        {
+          ref: changesFilterBarRef,
+          className: "dsh-gl-change-filters",
+          role: "group",
+          "aria-label": t("changes.filter.label"),
+          onFocusCapture: () => { changesFilterFocusRef.current = true; },
+          onBlurCapture: () => { changesFilterFocusRef.current = false; },
+        },
+        ...filterDefinitions.map((item) => h(
+          "button",
+          {
+            key: item.key,
+            ref: item.key === "all" ? changesFilterAllRef : undefined,
+            type: "button",
+            className: `dsh-gl-change-filter${currentChangesFilter === item.key ? " dsh-gl-change-filter--active" : ""}`,
+            "aria-pressed": currentChangesFilter === item.key ? "true" : "false",
+            "data-change-filter": item.key,
+            onClick: () => {
+              dismissChangeBadgeTip();
+              setChangesFilter(item.key);
+              setActiveChangeRow(0);
+            },
+          },
+          item.key === "all"
+            ? null
+            : h("span", {
+              className: `dsh-gl-change-filter-mark dsh-gl-change-filter-mark--${item.key}`,
+              "aria-hidden": "true",
+            }),
+          h("span", { className: "dsh-gl-change-filter-label" }, item.label),
+          h("span", { className: "dsh-gl-change-filter-count" }, item.count),
+        )),
+      )
+      : null;
+
+    const changesLiveResult = h(
+      "span",
+      { className: "dsh-gl-sr-only", role: "status", "aria-live": "polite" },
+      currentChangesFilter === "all"
+        ? ""
+        : t(filterPartial ? "changes.filter.partial" : "changes.filter.result", {
+          shown: filteredChanges.length,
+          total: currentFilterTotal,
+        }),
+    );
+
+    const showChangeBadgeTip = (event, text) => {
+      if (!text) return;
+      const current = event?.currentTarget;
+      const anchor = current?.closest?.(".dsh-gl-change-slots")
+        ?? current?.querySelector?.(".dsh-gl-change-slots")
+        ?? current;
+      const rect = anchor?.getBoundingClientRect?.();
+      if (!rect) return;
+      const viewportWidth = typeof window !== "undefined" && Number.isFinite(window.innerWidth)
+        ? window.innerWidth
+        : 0;
+      const viewportHeight = typeof window !== "undefined" && Number.isFinite(window.innerHeight)
+        ? window.innerHeight
+        : 0;
+      const maxWidth = Math.min(240, viewportWidth > 16 ? viewportWidth - 16 : 240);
+      const estimatedWidth = Math.min(maxWidth, Math.max(56, text.length * 10 + 16));
+      let left = rect.right + 6;
+      let top = rect.top - 1;
+      if (viewportWidth && left + estimatedWidth > viewportWidth - 8) {
+        left = Math.max(8, rect.left - estimatedWidth - 6);
+      }
+      if (viewportHeight && top + 48 > viewportHeight - 8) {
+        top = Math.max(8, viewportHeight - 56);
+      }
+      keepChangeBadgeTip();
+      setChangeBadgeTip({ text, left, top, maxWidth });
+    };
+
+    const badgeTipProps = (text) => ({
+      "data-change-tip": text,
+      onMouseEnter: (event) => showChangeBadgeTip(event, text),
+      onMouseLeave: scheduleDismissChangeBadgeTip,
+    });
+
+    const changeSlots = (file, status) => {
+      let content;
+      if (status.conflict) {
+        content = h("span", {
+          key: "conflict",
+          className: "dsh-gl-change-badge dsh-gl-change-badge--conflict dsh-gl-change-badge--wide",
+          "data-change-slot": "conflict",
+          "data-change-code": file.xy,
+          "aria-hidden": "true",
+          ...badgeTipProps(status.label),
+        }, `!${file.xy}`);
+      } else if (status.untracked) {
+        content = h("span", {
+          key: "untracked",
+          className: "dsh-gl-change-badge dsh-gl-change-badge--untracked dsh-gl-change-badge--wide",
+          "data-change-slot": "untracked",
+          "data-change-code": "?",
+          "aria-hidden": "true",
+          ...badgeTipProps(status.label),
+        }, "?");
+      } else {
+        content = [
+          status.indexCode
+            ? h("span", {
+              key: "index",
+              className: `dsh-gl-change-badge dsh-gl-change-badge--staged dsh-gl-change-badge--${changeActionClass(status.indexCode)}`,
+              "data-change-slot": "index",
+              "data-change-code": status.indexCode,
+              "aria-hidden": "true",
+              ...badgeTipProps(status.indexLabel),
+            }, status.indexCode)
+            : h("span", {
+              key: "index",
+              className: "dsh-gl-change-slot dsh-gl-change-slot--empty",
+              "data-change-slot": "index",
+              "aria-hidden": "true",
+            }, "·"),
+          status.worktreeCode
+            ? h("span", {
+              key: "worktree",
+              className: `dsh-gl-change-badge dsh-gl-change-badge--unstaged dsh-gl-change-badge--${changeActionClass(status.worktreeCode)}`,
+              "data-change-slot": "worktree",
+              "data-change-code": status.worktreeCode,
+              "aria-hidden": "true",
+              ...badgeTipProps(status.worktreeLabel),
+            }, status.worktreeCode)
+            : h("span", {
+              key: "worktree",
+              className: "dsh-gl-change-slot dsh-gl-change-slot--empty",
+              "data-change-slot": "worktree",
+              "aria-hidden": "true",
+            }, "·"),
+        ];
+      }
+      return h("span", { className: "dsh-gl-change-slots", "aria-hidden": "true" }, content);
+    };
+
+    const handleChangeRowKeyDown = (event, index) => {
+      let next;
+      if (event.key === "ArrowDown") next = Math.min(filteredChanges.length - 1, index + 1);
+      else if (event.key === "ArrowUp") next = Math.max(0, index - 1);
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = filteredChanges.length - 1;
+      if (next === undefined) return;
+      event.preventDefault();
+      setActiveChangeRow(next);
+      changeRowRefsRef.current[next]?.focus?.();
+    };
+
+    const changesList = filteredChanges.length > 0
+      ? h(
+        "ul",
+        { className: "dsh-gl-change-list" },
+        ...filteredChanges.map(({ file, status }, index) => {
+          const labelText = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
+          return h(
+            "li",
+            {
+              key: `${file.xy}:${file.oldPath ?? ""}:${file.path}:${index}`,
+              ref: (el) => { changeRowRefsRef.current[index] = el; },
+              className: "dsh-gl-change-file",
+              "data-change-kind": file.kind ?? "file",
+              "data-change-stage": status.stage,
+              "data-git-status": file.xy,
+              tabIndex: index === activeChangeRowIndex ? 0 : -1,
+              onFocus: (event) => {
+                setActiveChangeRow(index);
+                let focusVisible = false;
+                try {
+                  focusVisible = Boolean(event?.currentTarget?.matches?.(":focus-visible"));
+                } catch {
+                  focusVisible = false;
+                }
+                if (!focusVisible) return;
+                showChangeBadgeTip(event, status.label);
+              },
+              onBlur: dismissChangeBadgeTip,
+              onKeyDown: (event) => handleChangeRowKeyDown(event, index),
+            },
+            changeSlots(file, status),
+            h("span", { className: "dsh-gl-file-path" }, labelText),
+            h("span", { className: "dsh-gl-sr-only" }, `${status.label} · Git XY ${file.xy}`),
+            status.conflict
+              ? h("span", { className: "dsh-gl-change-conflict-label", "aria-hidden": "true" }, status.conflictLabel)
+              : null,
+            file.kind === "directory"
+              ? h("span", { className: "dsh-gl-change-kind" }, t("changes.directory"))
+              : null,
+          );
+        }),
+      )
+      : null;
+
+    const changesContent = !changesSnapshot.valid
       ? null
-      : changesEntryTotal === 0
+      : changesSnapshot.totalFiles === 0
         ? h(
           "div",
           { className: "dsh-gl-change-clean", role: "status" },
@@ -2078,42 +2761,33 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
         : h(
           Fragment,
           null,
-          changesEntries.truncated
+          changesFilterBar,
+          changesSnapshot.truncated
             ? h(
               "div",
               { className: "dsh-gl-change-note" },
-              t("changes.groupTruncated", { shown: changesEntryFiles.length, total: changesEntryTotal }),
+              changesSnapshot.priorityActive
+                ? t("changes.groupTruncatedPriority", {
+                  shown: changesSnapshot.files.length,
+                  total: changesSnapshot.totalFiles,
+                })
+                : t("changes.groupTruncated", {
+                  shown: changesSnapshot.files.length,
+                  total: changesSnapshot.totalFiles,
+                }),
             )
             : null,
-          h(
-            "ul",
-            { className: "dsh-gl-change-list" },
-            ...changesEntryFiles.map((file, index) => {
-              const labelText = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
-              const status = describeChangeStatus(file, t);
-              return h(
-                "li",
-                {
-                  key: `${file.xy}:${file.oldPath ?? ""}:${file.path}:${index}`,
-                  className: "dsh-gl-change-file",
-                  "data-change-kind": file.kind ?? "file",
-                  "data-git-status": file.xy,
-                },
-                h("span", { className: "dsh-gl-file-path", title: labelText }, labelText),
-                file.kind === "directory"
-                  ? h("span", { className: "dsh-gl-change-kind" }, t("changes.directory"))
-                  : null,
-                h(
-                  "span",
-                  {
-                    className: `dsh-gl-change-status${status.conflict ? " dsh-gl-change-status--conflict" : ""}`,
-                    title: `${status.label} · Git XY ${file.xy}`,
-                  },
-                  status.label,
-                ),
-              );
-            }),
-          ),
+          filterEmpty
+            ? h("div", { className: "dsh-gl-change-note dsh-gl-change-filter-note" }, t("changes.filter.empty"))
+            : filterPartial
+              ? h(
+                "div",
+                { className: "dsh-gl-change-note dsh-gl-change-filter-note" },
+                t("changes.filter.partial", { shown: filteredChanges.length, total: currentFilterTotal }),
+              )
+              : null,
+          changesLiveResult,
+          changesList,
         );
 
     const changesUnavailableText = currentChangesState.data && currentChangesState.data.state !== "ready"
@@ -2128,8 +2802,14 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
 
     const changesPaneEl = h(
       "div",
-      { className: "dsh-gl-changes-pane" },
-      currentChangesState.loading
+      {
+        ref: changesPaneRef,
+        className: "dsh-gl-changes-pane",
+        tabIndex: -1,
+        "aria-busy": currentChangesState.loading ? "true" : "false",
+        onScroll: dismissChangeBadgeTip,
+      },
+      currentChangesState.loading && !changesUsable
         ? h("div", { className: "dsh-gl-change-loading", role: "status" }, t("changes.loading"))
         : changesErrorText || changesUnavailableText || changesProtocolErrorText
           ? h(
@@ -2142,7 +2822,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
               t("error.retry"),
             ),
           )
-          : changesData
+          : changesUsable
             ? changesContent
             : h("div", { className: "dsh-gl-change-loading" }, t("changes.loading")),
     );
@@ -2168,6 +2848,23 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       activeView === "history"
         ? h("div", { className: bodyClasses }, listPaneEl, detailPaneEl)
         : changesPaneEl,
+      changeBadgeTip
+        ? h(
+          "div",
+          {
+            className: "dsh-gl-change-badge-tooltip",
+            style: {
+              left: `${changeBadgeTip.left}px`,
+              top: `${changeBadgeTip.top}px`,
+              maxWidth: `${changeBadgeTip.maxWidth}px`,
+            },
+            onMouseEnter: keepChangeBadgeTip,
+            onMouseLeave: dismissChangeBadgeTip,
+            "aria-hidden": "true",
+          },
+          changeBadgeTip.text,
+        )
+        : null,
     );
   }
 

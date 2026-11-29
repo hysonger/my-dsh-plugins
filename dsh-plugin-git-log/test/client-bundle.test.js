@@ -71,10 +71,20 @@ test("host Config schema validates defaults and bounds, and apply registers web 
 function createMinimalReactMock() {
   const hookValues = [];
   const pendingEffects = [];
+  const focusCalls = [];
   let cursor = 0;
   return {
+    focusCalls,
     createElement(type, props, ...children) {
-      return { type, props: { ...(props ?? {}), children } };
+      const node = { type, props: { ...(props ?? {}), children } };
+      if (props?.ref && typeof props.ref === "object" && props["data-change-filter"] === "all") {
+        props.ref.current = {
+          focus() {
+            focusCalls.push(node);
+          },
+        };
+      }
+      return node;
     },
     Fragment: Symbol("Fragment"),
     useState(init) {
@@ -413,9 +423,11 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   const fetchCalls = [];
   const openedResources = [];
   const changeRequests = [];
+  const overviewRequests = [];
   let currentCwd = "/repo/demo";
   let currentVisible = true;
   let changesResponder = null;
+  let overviewResponder = null;
 
   const sampleOverview = {
     ok: true,
@@ -425,7 +437,16 @@ test("ready-state client flow covers commits, workspace changes, structured erro
     repoName: "demo",
     head: { branch: "main", oid: "abc1234", detached: false, unborn: false },
     status: { dirty: true, staged: 1, modified: 1, untracked: 0, conflicted: 0, total: 2 },
-    branches: [{ name: "main", ref: "refs/heads/main", kind: "local", oid: "abc1234", current: true }],
+    branches: [{
+      name: "main",
+      ref: "refs/heads/main",
+      kind: "local",
+      oid: "abc1234",
+      current: true,
+      upstream: "",
+      ahead: 0,
+      behind: 0,
+    }],
     tags: [{ name: "v0.1.0", ref: "refs/tags/v0.1.0", oid: "abc1234" }],
   };
   const sampleCommits = {
@@ -494,11 +515,18 @@ test("ready-state client flow covers commits, workspace changes, structured erro
         { xy: " M", path: "src/unstaged.js", oldPath: null, kind: "file" },
         { xy: " A", path: "src/intent-to-add.js", oldPath: null, kind: "file" },
         { xy: "UU", path: "src/conflict.js", oldPath: null, kind: "file" },
+        { xy: "AA", path: "src/both-added.js", oldPath: null, kind: "file" },
+        { xy: "DD", path: "src/both-deleted.js", oldPath: null, kind: "file" },
+        { xy: "AU", path: "src/added-by-us.js", oldPath: null, kind: "file" },
+        { xy: "UA", path: "src/added-by-them.js", oldPath: null, kind: "file" },
+        { xy: "DU", path: "src/deleted-by-us.js", oldPath: null, kind: "file" },
+        { xy: "UD", path: "src/deleted-by-them.js", oldPath: null, kind: "file" },
         { xy: "??", path: "notes/中文.txt", oldPath: null, kind: "file" },
         { xy: "??", path: "nested-repo/", oldPath: null, kind: "directory" },
       ],
-      totalFiles: 6,
+      totalFiles: 12,
       truncated: false,
+      counts: { conflict: 7, staged: 1, unstaged: 3, untracked: 2 },
     },
     staged: {
       files: [{ status: "R", path: "src/new-name.js", oldPath: "src/old-name.js" }],
@@ -540,7 +568,10 @@ test("ready-state client flow covers commits, workspace changes, structured erro
           ? changesResponder(url, init)
           : Promise.resolve(jsonResponse(sampleChanges));
       }
-      const data = url.startsWith("/git-log/api/overview")
+      if (url.startsWith(OVERVIEW_PATH) && overviewResponder) {
+        return overviewResponder(url, init);
+      }
+      const data = url.startsWith(OVERVIEW_PATH)
         ? { ...sampleOverview, cwd: currentCwd, repoRoot: currentCwd }
         : url.startsWith("/git-log/api/commits")
           ? sampleCommits
@@ -672,10 +703,168 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   assert.match(changesText, /Directory/);
   assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-group").length, 0);
   assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-heading").length, 0);
-  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 6);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 12);
   const changesPane = collectNodes(tree, (n) => n.props?.className === "dsh-gl-changes-pane")[0];
   assert.ok(changesPane);
   assert.doesNotMatch(collectTreeText(changesPane), /Unstaged edits, intent-to-add and conflicted files are not listed/);
+
+  // A1: fixed index/worktree slots with filled vs outlined stage encoding.
+  let rows = collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined);
+  const rowForPath = (path) => rows.find((row) => collectNodes(
+    row,
+    (node) => node.props?.className === "dsh-gl-file-path" && collectTreeText(node).includes(path),
+  ).length > 0);
+  const slotsFor = (row) => collectNodes(row, (node) => node.props?.["data-change-slot"] !== undefined);
+  const rmRow = rowForPath("src/new-name.js");
+  assert.ok(rmRow);
+  assert.deepEqual(
+    slotsFor(rmRow).map((node) => [node.props["data-change-slot"], node.props["data-change-code"]]),
+    [["index", "R"], ["worktree", "M"]],
+  );
+  assert.match(slotsFor(rmRow)[0].props.className, /--staged/);
+  assert.match(slotsFor(rmRow)[1].props.className, /--unstaged/);
+  const unstagedRow = rowForPath("src/unstaged.js");
+  assert.deepEqual(
+    slotsFor(unstagedRow).map((node) => [node.props["data-change-slot"], node.props["data-change-code"]]),
+    [["index", undefined], ["worktree", "M"]],
+  );
+  assert.match(slotsFor(unstagedRow)[0].props.className, /--empty/);
+  assert.match(collectTreeText(unstagedRow), /Unstaged modification/);
+  assert.match(collectTreeText(rowForPath("src/intent-to-add.js")), /intent-to-add/);
+  const conflictRow = rowForPath("src/conflict.js");
+  assert.deepEqual(
+    slotsFor(conflictRow).map((node) => [node.props["data-change-slot"], node.props["data-change-code"]]),
+    [["conflict", "UU"]],
+  );
+  assert.match(slotsFor(conflictRow)[0].props.className, /--conflict/);
+  assert.deepEqual(
+    slotsFor(rowForPath("notes/中文.txt")).map((node) => [node.props["data-change-slot"], node.props["data-change-code"]]),
+    [["untracked", "?"]],
+  );
+  assert.equal(rowForPath("src/conflict.js").props["data-change-stage"], "conflict");
+  assert.equal(rowForPath("src/unstaged.js").props["data-change-stage"], "unstaged");
+  assert.equal(rowForPath("src/new-name.js").props["data-change-stage"], "both");
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-status").length, 0);
+
+  // Roving tabindex: the list is one Tab stop, arrows move the active row.
+  assert.equal(rows.filter((row) => row.props.tabIndex === 0).length, 1);
+  assert.equal(rows[0].props.tabIndex, 0);
+  assert.equal(rows[1].props.tabIndex, -1);
+  rows[0].props.onKeyDown({ key: "ArrowDown", preventDefault() {} });
+  tree = renderBody();
+  rows = collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined);
+  assert.equal(rows[0].props.tabIndex, -1);
+  assert.equal(rows[1].props.tabIndex, 0);
+  rows[1].props.onKeyDown({ key: "Home", preventDefault() {} });
+  tree = renderBody();
+  rows = collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined);
+  assert.equal(rows[0].props.tabIndex, 0);
+  assert.equal(rows[1].props.tabIndex, -1);
+
+  const conflictLabels = collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-conflict-label");
+  assert.deepEqual(conflictLabels.map((node) => collectTreeText(node)), [
+    "both modified",
+    "both added",
+    "both deleted",
+    "added by us",
+    "added by them",
+    "deleted by us",
+    "deleted by them",
+  ]);
+  // A hovered slot shows its own change-type text; no verbose top legend.
+  const rmIndexBadge = slotsFor(rmRow)[0];
+  assert.equal(rmIndexBadge.props["data-change-tip"], "Staged rename");
+  const badgeRect = { left: 10, top: 20, right: 30, bottom: 38, width: 20 };
+  rmIndexBadge.props.onMouseEnter({ currentTarget: { getBoundingClientRect: () => badgeRect } });
+  tree = renderBody();
+  let badgeTooltip = collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip")[0];
+  assert.ok(badgeTooltip);
+  assert.equal(collectTreeText(badgeTooltip), "Staged rename");
+  assert.equal(badgeTooltip.props.style.left, "36px");
+  assert.equal(badgeTooltip.props.style.top, "19px");
+
+  // Moving from the badge onto the tooltip keeps it open; leaving the tooltip
+  // then dismisses it after the short grace period.
+  rmIndexBadge.props.onMouseLeave();
+  badgeTooltip.props.onMouseEnter();
+  await new Promise((r) => setTimeout(r, 220));
+  tree = renderBody();
+  badgeTooltip = collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip")[0];
+  assert.ok(badgeTooltip);
+  badgeTooltip.props.onMouseLeave();
+  await new Promise((r) => setTimeout(r, 220));
+  tree = renderBody();
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip").length, 0);
+
+  slotsFor(rowForPath("src/new-name.js"))[1].props.onMouseEnter({
+    currentTarget: { getBoundingClientRect: () => ({ left: 32, top: 20, right: 52, bottom: 38, width: 20 }) },
+  });
+  tree = renderBody();
+  badgeTooltip = collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip")[0];
+  assert.equal(collectTreeText(badgeTooltip), "Unstaged modification");
+  slotsFor(rowForPath("src/new-name.js"))[1].props.onMouseLeave();
+  await new Promise((r) => setTimeout(r, 220));
+  tree = renderBody();
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip").length, 0);
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-legend").length, 0);
+
+  // Keyboard row focus reveals the combined status; Escape dismisses it and
+  // removes the temporary document listener.
+  rmRow.props.onFocus({
+    currentTarget: {
+      matches: (selector) => selector === ":focus-visible",
+      querySelector: () => null,
+      getBoundingClientRect: () => ({ left: 724, top: 20, right: 766, bottom: 38, width: 42 }),
+    },
+  });
+  tree = renderBody();
+  badgeTooltip = collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip")[0];
+  assert.equal(collectTreeText(badgeTooltip), "Staged rename · unstaged modification");
+  reactMock.flushEffects();
+  assert.equal(keydownListeners.size, 1);
+  let badgeEscapeStopped = false;
+  let badgeEscapePrevented = false;
+  for (const listener of [...keydownListeners]) {
+    listener({
+      key: "Escape",
+      preventDefault() { badgeEscapePrevented = true; },
+      stopPropagation() { badgeEscapeStopped = true; },
+    });
+  }
+  assert.equal(badgeEscapeStopped, true);
+  assert.equal(badgeEscapePrevented, true);
+  tree = renderBody();
+  reactMock.flushEffects();
+  assert.equal(keydownListeners.size, 0);
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip").length, 0);
+
+  // Counts act as a read-only filter for the current snapshot.
+  let filters = collectNodes(tree, (n) => n.props?.["data-change-filter"] !== undefined);
+  assert.deepEqual(filters.map((node) => node.props["data-change-filter"]), [
+    "all", "conflict", "staged", "unstaged", "untracked",
+  ]);
+  assert.deepEqual(filters.map((node) => collectTreeText(node)), [
+    "All12", "Conflicts7", "Staged1", "Unstaged3", "Untracked2",
+  ]);
+  assert.ok(filters.every((node) => node.props["aria-pressed"] === "false" || node.props["aria-pressed"] === "true"));
+  filters.find((node) => node.props["data-change-filter"] === "staged").props.onClick();
+  tree = renderBody();
+  rows = collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].props["data-git-status"], "RM");
+  filters = collectNodes(tree, (n) => n.props?.["data-change-filter"] !== undefined);
+  assert.equal(filters.find((node) => node.props["data-change-filter"] === "staged").props["aria-pressed"], "true");
+  const liveResult = collectNodes(tree, (n) => n.props?.role === "status" && n.props?.["aria-live"] === "polite")[0];
+  assert.equal(collectTreeText(liveResult), "Showing 1 of 1");
+
+  filters.find((node) => node.props["data-change-filter"] === "untracked").props.onClick();
+  tree = renderBody();
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 2);
+  filters = collectNodes(tree, (n) => n.props?.["data-change-filter"] !== undefined);
+  filters.find((node) => node.props["data-change-filter"] === "all").props.onClick();
+  tree = renderBody();
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 12);
+
   const viewSwitch = collectNodes(tree, (n) => n.props?.className === "dsh-gl-view-switch")[0];
   const activeChangesViewButton = collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "changes")[0];
   const historyViewButton = collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "history")[0];
@@ -701,12 +890,14 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   const currentChangesButton = () => collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "changes")[0];
   const currentChangeInfo = () => collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-info")[0];
   const currentViewSwitch = () => collectNodes(tree, (n) => n.props?.className === "dsh-gl-view-switch")[0];
+  const keyboardFocusEvent = { currentTarget: { matches: (selector) => selector === ":focus-visible" } };
+  const pointerFocusEvent = { currentTarget: { matches: () => false } };
 
   // Hover opens the real tooltip; focus remains an independent reason to keep it open.
   changeInfo.props.onMouseEnter();
   tree = renderBody();
   assert.match(currentTooltip().props.className, /dsh-gl-change-tooltip--visible/);
-  currentChangesButton().props.onFocus();
+  currentChangesButton().props.onFocus(keyboardFocusEvent);
   tree = renderBody();
   currentViewSwitch().props.onMouseLeave();
   tree = renderBody();
@@ -718,7 +909,7 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   // Blurring focus must not hide a tooltip still held open by pointer hover.
   currentChangeInfo().props.onMouseEnter();
   tree = renderBody();
-  currentChangesButton().props.onFocus();
+  currentChangesButton().props.onFocus(keyboardFocusEvent);
   tree = renderBody();
   currentChangesButton().props.onBlur();
   tree = renderBody();
@@ -747,13 +938,28 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
 
   // A new focus cycle reopens it; hidden Escape is not consumed by the button.
-  currentChangesButton().props.onFocus();
+  currentChangesButton().props.onFocus(keyboardFocusEvent);
   tree = renderBody();
   assert.match(currentTooltip().props.className, /dsh-gl-change-tooltip--visible/);
   currentChangesButton().props.onBlur();
   tree = renderBody();
   reactMock.flushEffects();
   assert.equal(keydownListeners.size, 0);
+
+  // Pointer interaction clears a keyboard focus tooltip, and pointer focus or
+  // clicking the already-active view must not reopen it over the first row.
+  currentChangesButton().props.onFocus(keyboardFocusEvent);
+  tree = renderBody();
+  assert.match(currentTooltip().props.className, /dsh-gl-change-tooltip--visible/);
+  currentChangesButton().props.onPointerDown();
+  tree = renderBody();
+  assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
+  currentChangesButton().props.onClick();
+  currentChangesButton().props.onFocus(pointerFocusEvent);
+  tree = renderBody();
+  assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
+  currentChangesButton().props.onBlur();
+  tree = renderBody();
   let hiddenEscapeStopped = false;
   currentChangesButton().props.onKeyDown({
     key: "Escape",
@@ -764,9 +970,58 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-file-btn").length, 0);
   assert.equal(openedResources.length, 1, "status rows must not open workspace resources");
 
+  // If the active filter category disappears during refresh, focus moves to
+  // "All" synchronously instead of being cancelled by the state-update cleanup.
+  collectNodes(tree, (n) => n.props?.["data-change-filter"] === "staged")[0].props.onClick();
+  tree = renderBody();
+  const filterBar = collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-filters")[0];
+  filterBar.props.onFocusCapture();
+  reactMock.focusCalls.length = 0;
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: [{ xy: "UU", path: "src/only-conflict.js", oldPath: null, kind: "file" }],
+      totalFiles: 1,
+      truncated: false,
+      counts: { conflict: 1, staged: 0, unstaged: 0, untracked: 0 },
+    },
+    staged: { files: [], totalFiles: 0, truncated: false },
+    untracked: { files: [], totalFiles: 0, truncated: false },
+  }));
+  let focusRefreshButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  focusRefreshButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  reactMock.flushEffects();
+  tree = renderBody();
+  assert.equal(reactMock.focusCalls.length, 1);
+  assert.equal(reactMock.focusCalls[0].props["data-change-filter"], "all");
+  assert.equal(
+    collectNodes(tree, (n) => n.props?.["data-change-filter"] === "all")[0].props["aria-pressed"],
+    "true",
+  );
+
+  changesResponder = null;
+  focusRefreshButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  focusRefreshButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  reactMock.flushEffects();
+
   const cleanChanges = {
     ...sampleChanges,
-    entries: { files: [], totalFiles: 0, truncated: false },
+    entries: {
+      files: [],
+      totalFiles: 0,
+      truncated: false,
+      counts: { conflict: 0, staged: 0, unstaged: 0, untracked: 0 },
+    },
     staged: { files: [], totalFiles: 0, truncated: false },
     untracked: { files: [], totalFiles: 0, truncated: false },
   };
@@ -787,6 +1042,71 @@ test("ready-state client flow covers commits, workspace changes, structured erro
 
   const { entries: _entries, ...legacyChanges } = sampleChanges;
   changesResponder = () => Promise.resolve(jsonResponse(legacyChanges));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Status list is unavailable/);
+  assert.doesNotMatch(collectTreeText(tree), /Working tree is clean!/);
+
+  // Old Host with valid entries but no counts still renders A1 and hoverable
+  // slot labels, while simply omitting the count-based filter bar.
+  const { counts: _sampleCounts, ...entriesWithoutCounts } = sampleChanges.entries;
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: entriesWithoutCounts,
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/new-name\.js/);
+  assert.match(collectTreeText(tree), /src\/conflict\.js/);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-change-filter"] !== undefined).length, 0);
+  assert.ok(collectNodes(tree, (n) => n.props?.["data-change-tip"] !== undefined).length > 0);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 12);
+
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      ...entriesWithoutCounts,
+      counts: { conflict: -1, staged: 0, unstaged: 0, untracked: 0 },
+    },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Status list is unavailable/);
+  assert.doesNotMatch(collectTreeText(tree), /Working tree is clean!/);
+
+  // Counts must be realizable by the one omitted record. Five hundred visible
+  // staged entries plus 500 reported conflicts would need 1000 records, not 501.
+  const impossibleFiles = Array.from({ length: 500 }, (_, i) => ({
+    xy: "M ",
+    path: `impossible/${String(i).padStart(3, "0")}.txt`,
+    oldPath: null,
+    kind: "file",
+  }));
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: impossibleFiles,
+      priorityFiles: impossibleFiles,
+      totalFiles: 501,
+      truncated: true,
+      counts: { conflict: 500, staged: 500, unstaged: 0, untracked: 0 },
+    },
+  }));
   refreshChangesButton = collectNodes(
     tree,
     (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
@@ -888,6 +1208,19 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   refreshChangesButton.props.onClick();
   assert.equal(changeRequests.length, 2);
   assert.equal(changeRequests[0].signal.aborted, true);
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/new-name\.js/);
+  assert.doesNotMatch(collectTreeText(tree), /Reading workspace status/);
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-list").length, 1);
+
+  // A tooltip opened on a retained row must disappear when the response
+  // replaces that row, even though no mouseleave fired.
+  const retainedRow = rowForPath("src/new-name.js");
+  slotsFor(retainedRow)[0].props.onMouseEnter({
+    currentTarget: { getBoundingClientRect: () => ({ left: 724, top: 20, right: 746, bottom: 38, width: 20 }) },
+  });
+  tree = renderBody();
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip").length, 1);
 
   const singleFileChanges = (path) => ({
     ...sampleChanges,
@@ -895,6 +1228,7 @@ test("ready-state client flow covers commits, workspace changes, structured erro
       files: [{ xy: "M ", path, oldPath: null, kind: "file" }],
       totalFiles: 1,
       truncated: false,
+      counts: { conflict: 0, staged: 1, unstaged: 0, untracked: 0 },
     },
     staged: { files: [{ status: "M", path, oldPath: null }], totalFiles: 1, truncated: false },
     untracked: { files: [], totalFiles: 0, truncated: false },
@@ -904,6 +1238,7 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.match(collectTreeText(tree), /src\/newer\.js/);
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-badge-tooltip").length, 0);
 
   changeRequests[0].resolve(singleFileChanges("src/stale.js"));
   await new Promise((r) => setTimeout(r, 10));
@@ -988,4 +1323,377 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   tree = renderBody();
   assert.doesNotMatch(collectTreeText(tree), /src\/old-workspace\.js/);
   assert.equal(tree.props["data-git-log-active-view"], "history");
+
+  // Enter changes with a known snapshot, then exercise overview soft-failure
+  // ordering against real /changes requests.
+  changesResponder = () => Promise.resolve(jsonResponse(singleFileChanges("src/soft-base.js")));
+  const enterChangesButton = collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "changes")[0];
+  enterChangesButton.props.onClick();
+  tree = renderBody();
+  reactMock.flushEffects();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/soft-base\.js/);
+
+  const deferRefreshers = () => {
+    overviewResponder = (url, init) => {
+      const request = createDeferred();
+      overviewRequests.push({ ...request, url, signal: init?.signal });
+      return request.promise;
+    };
+    changesResponder = (url, init) => {
+      const request = createDeferred();
+      changeRequests.push({ ...request, url, signal: init?.signal });
+      return request.promise.then(jsonResponse);
+    };
+  };
+  const clickRefreshChanges = () => {
+    const button = collectNodes(
+      tree,
+      (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+    )[0];
+    button.props.onClick();
+    return button;
+  };
+  const recoverFromOverviewError = async (path) => {
+    overviewResponder = null;
+    changesResponder = () => Promise.resolve(jsonResponse(singleFileChanges(path)));
+    const retry = collectNodes(
+      tree,
+      (n) => n.type === "button" && n.props?.className === "dsh-gl-btn",
+    ).find((n) => collectTreeText(n) === "Retry");
+    assert.ok(retry);
+    retry.props.onClick();
+    await new Promise((r) => setTimeout(r, 10));
+    tree = renderBody();
+    assert.match(collectTreeText(tree), new RegExp(path.replace(".", "\\.")));
+  };
+
+  // Overview transport failure arrives first; the valid changes pane must stay.
+  deferRefreshers();
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 0));
+  const firstOverview = overviewRequests.at(-1);
+  const firstChanges = changeRequests.at(-1);
+  firstOverview.reject(new Error("overview transport failure"));
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/soft-base\.js/);
+  assert.doesNotMatch(collectTreeText(tree), /overview transport failure/);
+  firstChanges.resolve(singleFileChanges("src/soft-updated.js"));
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/soft-updated\.js/);
+
+  // Reverse ordering: /changes success first, overview soft failure later.
+  deferRefreshers();
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 0));
+  const secondOverview = overviewRequests.at(-1);
+  const secondChanges = changeRequests.at(-1);
+  secondChanges.resolve(singleFileChanges("src/soft-newer.js"));
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  secondOverview.reject(new Error("late overview failure"));
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/soft-newer\.js/);
+  assert.doesNotMatch(collectTreeText(tree), /late overview failure/);
+
+  // A /changes failure still invalidates the old snapshot, even when the
+  // concurrent overview failure is suppressed.
+  deferRefreshers();
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 0));
+  const thirdOverview = overviewRequests.at(-1);
+  const thirdChanges = changeRequests.at(-1);
+  thirdOverview.reject(new Error("overview failure"));
+  await new Promise((r) => setTimeout(r, 10));
+  const changesFailure = new Error("changes transport failure");
+  changesFailure.code = "git-error";
+  thirdChanges.reject(changesFailure);
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Failed to read Git status\. Try again\./);
+  assert.doesNotMatch(collectTreeText(tree), /src\/soft-newer\.js/);
+  assert.doesNotMatch(collectTreeText(tree), /overview failure/);
+
+  overviewResponder = null;
+  changesResponder = () => Promise.resolve(jsonResponse(singleFileChanges("src/soft-recovered.js")));
+  const softRetryButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.className === "dsh-gl-btn",
+  ).find((n) => collectTreeText(n) === "Retry");
+  softRetryButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/soft-recovered\.js/);
+
+  // HTTP 200 with malformed JSON is an invalid response, not a transport
+  // failure: it must replace the old overview and unmount the stale list.
+  overviewResponder = () => Promise.resolve({
+    ok: true,
+    status: 200,
+    async json() { throw new SyntaxError("bad json"); },
+  });
+  changesResponder = () => Promise.resolve(jsonResponse(singleFileChanges("src/ignored-bad-json.js")));
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /HTTP 200/);
+  assert.doesNotMatch(collectTreeText(tree), /src\/soft-recovered\.js/);
+  await recoverFromOverviewError("src/after-bad-json.js");
+
+  // A parseable but malformed overview envelope must also fail closed.
+  overviewResponder = () => Promise.resolve(jsonResponse({
+    ...sampleOverview,
+    branches: [null],
+  }));
+  changesResponder = () => Promise.resolve(jsonResponse(singleFileChanges("src/ignored-bad-envelope.js")));
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Invalid overview response/);
+  assert.doesNotMatch(collectTreeText(tree), /src\/after-bad-json\.js/);
+  await recoverFromOverviewError("src/after-bad-envelope.js");
+
+  // A successful non-ready overview is authoritative and must not be softened.
+  overviewResponder = () => Promise.resolve(jsonResponse({
+    ok: true,
+    state: "not-git",
+    cwd: currentCwd,
+  }));
+  changesResponder = () => Promise.resolve(jsonResponse(singleFileChanges("src/ignored-not-git.js")));
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Not a Git repository/);
+  assert.doesNotMatch(collectTreeText(tree), /src\/after-bad-envelope\.js/);
+  await recoverFromOverviewError("src/after-not-git.js");
+
+  // Soft preservation must key off the request context, not a canonical
+  // Host cwd that differs from the raw session cwd (e.g. symlinks).
+  overviewResponder = () => Promise.resolve(jsonResponse({
+    ...sampleOverview,
+    cwd: "/repo/canonical",
+    repoRoot: "/repo/canonical",
+  }));
+  changesResponder = () => Promise.resolve(jsonResponse(singleFileChanges("src/canonical-base.js")));
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/canonical-base\.js/);
+  deferRefreshers();
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 0));
+  overviewRequests.at(-1).reject(new Error("canonical overview failure"));
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/canonical-base\.js/);
+  assert.doesNotMatch(collectTreeText(tree), /canonical overview failure/);
+  changeRequests.at(-1).resolve(singleFileChanges("src/canonical-updated.js"));
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/canonical-updated\.js/);
+  overviewResponder = null;
+
+  const conflicts = Array.from({ length: 500 }, (_, i) => ({
+    xy: "UU",
+    path: `conflicts/${String(i).padStart(3, "0")}.txt`,
+    oldPath: null,
+    kind: "file",
+  }));
+
+  // Different legacy and priority arrays prove the client actually chooses
+  // priorityFiles instead of accidentally rendering the first-500 fallback.
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: conflicts,
+      priorityFiles: [
+        ...conflicts.slice(0, 499),
+        { xy: "M ", path: "priority-staged.js", oldPath: null, kind: "file" },
+      ],
+      totalFiles: 502,
+      truncated: true,
+      counts: { conflict: 501, staged: 1, unstaged: 0, untracked: 0 },
+    },
+    staged: { files: [], totalFiles: 1, truncated: false },
+    untracked: { files: [], totalFiles: 0, truncated: false },
+  }));
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /priority-staged\.js/);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 500);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] === "M ").length, 1);
+
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: conflicts,
+      priorityFiles: conflicts,
+      totalFiles: 501,
+      truncated: true,
+      counts: { conflict: 501, staged: 0, unstaged: 0, untracked: 0 },
+    },
+    staged: { files: [], totalFiles: 0, truncated: false },
+    untracked: { files: [], totalFiles: 0, truncated: false },
+  }));
+  clickRefreshChanges();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 500);
+  let priorityFilters = collectNodes(tree, (n) => n.props?.["data-change-filter"] !== undefined);
+  assert.equal(priorityFilters.find((n) => n.props["data-change-filter"] === "conflict").props["aria-pressed"], "false");
+  assert.match(collectTreeText(priorityFilters.find((n) => n.props["data-change-filter"] === "conflict")), /Conflicts501/);
+  priorityFilters.find((n) => n.props["data-change-filter"] === "conflict").props.onClick();
+  tree = renderBody();
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 500);
+  assert.match(collectTreeText(tree), /Showing 500 of 501 \(limited by the display cap\)/);
+
+  // Priority can intentionally fill the cap with conflicts and leave a staged
+  // category with a positive count but zero displayed rows.
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: conflicts,
+      priorityFiles: conflicts,
+      totalFiles: 501,
+      truncated: true,
+      counts: { conflict: 500, staged: 1, unstaged: 0, untracked: 0 },
+    },
+    staged: { files: [], totalFiles: 1, truncated: false },
+    untracked: { files: [], totalFiles: 0, truncated: false },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  priorityFilters = collectNodes(tree, (n) => n.props?.["data-change-filter"] !== undefined);
+  const stagedFilter = priorityFilters.find((n) => n.props["data-change-filter"] === "staged");
+  assert.match(collectTreeText(stagedFilter), /Staged1/);
+  stagedFilter.props.onClick();
+  tree = renderBody();
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 0);
+  assert.match(collectTreeText(tree), /Showing 0 of 1 \(limited by the display cap\)/);
+  assert.doesNotMatch(collectTreeText(tree), /Working tree is clean!/);
+
+  // Omitted counts may cover two distinct staged-only/unstaged-only records...
+  collectNodes(tree, (n) => n.props?.["data-change-filter"] === "all")[0].props.onClick();
+  tree = renderBody();
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: conflicts,
+      priorityFiles: conflicts,
+      totalFiles: 502,
+      truncated: true,
+      counts: { conflict: 500, staged: 1, unstaged: 1, untracked: 0 },
+    },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.doesNotMatch(collectTreeText(tree), /Status list is unavailable/);
+  assert.match(collectTreeText(tree), /Staged1/);
+  assert.match(collectTreeText(tree), /Unstaged1/);
+
+  // ...or overlap both memberships on one omitted dual-state record.
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: conflicts,
+      priorityFiles: conflicts,
+      totalFiles: 501,
+      truncated: true,
+      counts: { conflict: 500, staged: 1, unstaged: 1, untracked: 0 },
+    },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.doesNotMatch(collectTreeText(tree), /Status list is unavailable/);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 500);
+
+  // Old Host fallback: legacy first-500 list still renders with the generic
+  // truncation wording, no count filter, and no claim of priority selection.
+  const legacyTruncatedFiles = Array.from({ length: 500 }, (_, i) => ({
+    xy: "??",
+    path: `legacy/${String(i).padStart(3, "0")}.txt`,
+    oldPath: null,
+    kind: "file",
+  }));
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: legacyTruncatedFiles,
+      totalFiles: 501,
+      truncated: true,
+    },
+    staged: { files: [], totalFiles: 0, truncated: false },
+    untracked: { files: [], totalFiles: 501, truncated: true },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Showing first 500 of 501 entries/);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-change-filter"] !== undefined).length, 0);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 500);
+
+  // priorityFiles is only valid on a truncated response and must be full.
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: conflicts,
+      priorityFiles: conflicts.slice(1),
+      totalFiles: 501,
+      truncated: true,
+      counts: { conflict: 501, staged: 0, unstaged: 0, untracked: 0 },
+    },
+    staged: { files: [], totalFiles: 0, truncated: false },
+    untracked: { files: [], totalFiles: 0, truncated: false },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Status list is unavailable/);
+
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: conflicts,
+      priorityFiles: conflicts,
+      totalFiles: 500,
+      truncated: false,
+      counts: { conflict: 500, staged: 0, unstaged: 0, untracked: 0 },
+    },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Status list is unavailable/);
 });

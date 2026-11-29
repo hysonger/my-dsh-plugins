@@ -15,6 +15,33 @@
   font-size: var(--dsh-content-font-size-secondary, 13px);
   line-height: 1.45;
   background: var(--dsw-alias-bg-base, transparent);
+
+  /* Shared accessible action palette for commit details and workspace slots.
+   * Light values are deliberately darker than the ambient state tokens so
+   * 9.5-10px labels clear 4.5:1 on the soft backgrounds. */
+  --dsh-gl-action-add: #166534;
+  --dsh-gl-action-add-soft: rgba(22, 101, 52, 0.1);
+  --dsh-gl-action-modify: #1d4ed8;
+  --dsh-gl-action-modify-soft: rgba(29, 78, 216, 0.12);
+  --dsh-gl-action-delete: #b91c1c;
+  --dsh-gl-action-delete-soft: rgba(185, 28, 28, 0.1);
+  --dsh-gl-action-rename: #92400e;
+  --dsh-gl-action-rename-soft: rgba(146, 64, 14, 0.1);
+  --dsh-gl-action-conflict-bg: #b91c1c;
+  --dsh-gl-action-conflict-text: #fff;
+}
+
+body[data-ds-dark-theme] .dsh-gl-root {
+  --dsh-gl-action-add: #4ade80;
+  --dsh-gl-action-add-soft: rgba(74, 222, 128, 0.14);
+  --dsh-gl-action-modify: #60a5fa;
+  --dsh-gl-action-modify-soft: rgba(96, 165, 250, 0.14);
+  --dsh-gl-action-delete: #f87171;
+  --dsh-gl-action-delete-soft: rgba(248, 113, 113, 0.14);
+  --dsh-gl-action-rename: #fbbf24;
+  --dsh-gl-action-rename-soft: rgba(251, 191, 36, 0.14);
+  --dsh-gl-action-conflict-bg: #b91c1c;
+  --dsh-gl-action-conflict-text: #fff;
 }
 
 .dsh-gl-title-wrap {
@@ -758,40 +785,43 @@
   width: 16px;
   height: 16px;
   border-radius: 4px;
+  color: var(--dsh-gl-change-color, var(--dsw-alias-label-secondary, #57606a));
+  background: var(--dsh-gl-change-soft, transparent);
   font-size: 10px;
   font-weight: 700;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-.dsh-gl-file-badge--A {
-  color: var(--dsw-alias-state-success-primary, #16a34a);
-  background: var(--dsw-alias-state-success-tertiary, rgba(22, 163, 74, 0.14));
+/* Channel 2 is shared by commit details and the workspace status slots. */
+.dsh-gl-file-badge--A,
+.dsh-gl-change-badge--A {
+  --dsh-gl-change-color: var(--dsh-gl-action-add, #166534);
+  --dsh-gl-change-soft: var(--dsh-gl-action-add-soft, rgba(22, 101, 52, 0.1));
 }
 
-.dsh-gl-file-badge--M {
-  color: var(--dsw-alias-state-business-primary, #2563eb);
-  background: var(--dsw-alias-state-business-tertiary, rgba(37, 99, 235, 0.14));
+.dsh-gl-file-badge--M,
+.dsh-gl-file-badge--T,
+.dsh-gl-change-badge--M {
+  --dsh-gl-change-color: var(--dsh-gl-action-modify, #1d4ed8);
+  --dsh-gl-change-soft: var(--dsh-gl-action-modify-soft, rgba(29, 78, 216, 0.12));
 }
 
-.dsh-gl-file-badge--D {
-  color: var(--dsw-alias-state-error-primary, #dc2626);
-  background: rgba(239, 68, 68, 0.14);
+.dsh-gl-file-badge--D,
+.dsh-gl-change-badge--D {
+  --dsh-gl-change-color: var(--dsh-gl-action-delete, #b91c1c);
+  --dsh-gl-change-soft: var(--dsh-gl-action-delete-soft, rgba(185, 28, 28, 0.1));
 }
 
 .dsh-gl-file-badge--R,
-.dsh-gl-file-badge--C {
-  color: var(--dsw-alias-state-warn-label, #b45309);
-  background: var(--dsw-alias-state-warn-tertiary, rgba(217, 119, 6, 0.14));
+.dsh-gl-file-badge--C,
+.dsh-gl-change-badge--R {
+  --dsh-gl-change-color: var(--dsh-gl-action-rename, #92400e);
+  --dsh-gl-change-soft: var(--dsh-gl-action-rename-soft, rgba(146, 64, 14, 0.1));
 }
 
-.dsh-gl-file-badge--T {
-  color: var(--dsw-alias-state-business-primary, #2563eb);
-  background: var(--dsw-alias-state-business-tertiary, rgba(37, 99, 235, 0.14));
-}
-
-.dsh-gl-file-badge--untracked {
-  color: var(--dsw-alias-label-secondary, #57606a);
-  background: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.14));
+.dsh-gl-change-badge--unknown {
+  --dsh-gl-change-color: var(--dsw-alias-label-secondary, #57606a);
+  --dsh-gl-change-soft: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.12));
 }
 
 .dsh-gl-file-path {
@@ -910,6 +940,93 @@
   overscroll-behavior: contain;
   padding: 9px 10px 16px;
   box-sizing: border-box;
+  outline: none;
+}
+
+.dsh-gl-change-filters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+
+.dsh-gl-change-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  padding: 1px 7px;
+  border: 0.5px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.2));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #57606a);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.dsh-gl-change-filter:hover {
+  color: var(--dsw-alias-label-primary, inherit);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+
+.dsh-gl-change-filter--active,
+.dsh-gl-change-filter--active:hover {
+  color: var(--dsw-alias-label-primary, inherit);
+  border-color: var(--dsw-alias-label-tertiary, #6e7781);
+  background: var(--dsw-alias-interactive-bg-active, rgba(128, 128, 128, 0.16));
+}
+
+.dsh-gl-change-filter:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-state-business-primary, #2563eb);
+  outline-offset: -1px;
+}
+
+.dsh-gl-change-filter-mark {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border-radius: 2px;
+}
+
+.dsh-gl-change-filter-mark--staged {
+  background: var(--dsw-alias-label-secondary, #57606a);
+}
+
+.dsh-gl-change-filter-mark--unstaged {
+  border: 1px solid var(--dsw-alias-label-secondary, #57606a);
+}
+
+.dsh-gl-change-filter-mark--untracked {
+  border: 1px dashed var(--dsw-alias-label-tertiary, #6e7781);
+}
+
+.dsh-gl-change-filter-mark--conflict {
+  background: var(--dsh-gl-action-conflict-bg, #b91c1c);
+}
+
+.dsh-gl-change-filter-label {
+  white-space: nowrap;
+}
+
+.dsh-gl-change-filter-count {
+  color: var(--dsw-alias-label-tertiary, #6e7781);
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-gl-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .dsh-gl-change-loading {
@@ -967,7 +1084,7 @@
 
 .dsh-gl-change-file {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 7px;
   min-width: 0;
   min-height: 31px;
@@ -980,20 +1097,124 @@
   border-bottom: none;
 }
 
+.dsh-gl-change-file:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-state-business-primary, #2563eb);
+  outline-offset: -2px;
+}
+
 .dsh-gl-change-file[data-change-kind="directory"] {
   background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.04));
+}
+
+.dsh-gl-change-file[data-change-stage="conflict"] {
+  background: rgba(185, 28, 28, 0.06);
+  background: color-mix(in srgb, var(--dsh-gl-action-conflict-bg, #b91c1c) 7%, transparent);
+}
+
+.dsh-gl-change-slots {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(2, minmax(0, 20px));
+  gap: 2px;
+  width: 42px;
+  margin-top: 1px;
+}
+
+.dsh-gl-change-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 18px;
+}
+
+.dsh-gl-change-slot--empty {
+  color: var(--dsw-alias-label-tertiary, #6e7781);
+  opacity: 0.5;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.dsh-gl-change-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 18px;
+  padding: 0 1px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+}
+
+.dsh-gl-change-badge-tooltip {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  padding: 3px 7px;
+  border: 0.5px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.28));
+  border-radius: 5px;
+  background: var(--dsw-alias-bg-base, #fff);
+  box-shadow: 0 3px 10px var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.18));
+  color: var(--dsw-alias-label-primary, #1f2328);
+  font-size: 10.5px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.dsh-gl-change-badge--staged {
+  color: var(--dsh-gl-change-color, var(--dsw-alias-label-secondary, #57606a));
+  background: var(--dsh-gl-change-soft, rgba(128, 128, 128, 0.12));
+}
+
+.dsh-gl-change-badge--unstaged {
+  color: var(--dsh-gl-change-color, var(--dsw-alias-label-secondary, #57606a));
+  border-color: var(--dsh-gl-change-color, var(--dsw-alias-label-secondary, #57606a));
+  background: transparent;
+}
+
+.dsh-gl-change-badge--wide {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.dsh-gl-change-badge--untracked {
+  color: var(--dsw-alias-label-secondary, #57606a);
+  border: 1px dashed var(--dsw-alias-label-tertiary, #6e7781);
+  background: transparent;
+}
+
+.dsh-gl-change-badge--conflict {
+  color: var(--dsh-gl-action-conflict-text, #fff);
+  border-color: var(--dsh-gl-action-conflict-bg, #b91c1c);
+  background: var(--dsh-gl-action-conflict-bg, #b91c1c);
+  font-size: 9.5px;
 }
 
 /* Keep the destination readable even when a rename's old path is long. */
 .dsh-gl-change-file .dsh-gl-file-path {
   overflow: visible;
+  padding-top: 1px;
+  line-height: 1.4;
   white-space: normal;
   text-overflow: clip;
   overflow-wrap: anywhere;
 }
 
+.dsh-gl-change-file[data-change-stage="untracked"] .dsh-gl-file-path {
+  color: var(--dsw-alias-label-secondary, #57606a);
+}
+
 .dsh-gl-change-kind {
   flex: none;
+  margin-top: 1px;
   padding: 0 5px;
   border-radius: 4px;
   background: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.12));
@@ -1002,20 +1223,15 @@
   line-height: 16px;
 }
 
-.dsh-gl-change-status {
-  flex: 0 1 auto;
-  max-width: 58%;
+.dsh-gl-change-conflict-label {
+  flex: none;
   margin-left: auto;
-  color: var(--dsw-alias-label-secondary, #57606a);
-  font-size: 10.5px;
-  line-height: 1.35;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-
-.dsh-gl-change-status--conflict {
-  color: var(--dsw-alias-state-error-primary, #dc2626);
+  padding-top: 1px;
+  color: var(--dsh-gl-action-delete, #b91c1c);
+  font-size: 10px;
   font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .dsh-gl-changes-pane .dsh-gl-error-banner {

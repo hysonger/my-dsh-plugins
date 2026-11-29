@@ -14,6 +14,7 @@ import {
 } from "../src/shared/protocol.js";
 import {
   buildGitEnv,
+  buildWorkspaceSnapshot,
   getCommitDetail,
   getCommits,
   getFileDiff,
@@ -121,7 +122,17 @@ test("input validators and status summary handle invalid inputs safely", () => {
   assert.equal(isSafeRefSyntax("branch@{0}"), false);
   assert.equal(isSafeRefSyntax("a\nb"), false);
 
-  const summary = parseStatusSummary("M  staged.js\0 M unstaged.js\0?? new.txt\0R  old.txt\0new.txt\0");
+  const ignoredSummary = parseStatusSummary("!! ignored/\0");
+  assert.deepEqual(ignoredSummary, {
+    dirty: false,
+    staged: 0,
+    modified: 0,
+    untracked: 0,
+    conflicted: 0,
+    total: 0,
+  });
+
+  const summary = parseStatusSummary("M  staged.js\0 M unstaged.js\0?? new.txt\0R  old.txt\0new.txt\0!! ignored/\0");
   assert.deepEqual(summary, {
     dirty: true,
     staged: 2,
@@ -543,7 +554,12 @@ test("workspace entries retain active conflicts, resolved states, and clean snap
 
   gitSync(repo, ["commit", "-m", "resolved"]);
   const clean = await getWorkspaceChanges(repo);
-  assert.deepEqual(clean.entries, { files: [], totalFiles: 0, truncated: false });
+  assert.deepEqual(clean.entries, {
+    files: [],
+    totalFiles: 0,
+    truncated: false,
+    counts: { conflict: 0, staged: 0, unstaged: 0, untracked: 0 },
+  });
   assert.deepEqual(clean.staged.files, []);
   assert.deepEqual(clean.untracked.files, []);
 });
@@ -571,6 +587,47 @@ test("workspace entries cap the flat list globally while legacy groups retain th
   assert.equal(changes.untracked.truncated, true);
 });
 
+test("workspace snapshot counts all records and prioritizes conflicts and staged entries", () => {
+  const allConflicts = Array.from({ length: 501 }, (_, i) => `UU conflict-${i}.txt\0`).join("");
+  const cappedConflicts = buildWorkspaceSnapshot(allConflicts);
+  assert.equal(cappedConflicts.entries.totalFiles, 501);
+  assert.equal(cappedConflicts.entries.files.length, 500);
+  assert.equal(cappedConflicts.entries.priorityFiles.length, 500);
+  assert.equal(cappedConflicts.entries.truncated, true);
+  assert.deepEqual(cappedConflicts.entries.counts, {
+    conflict: 501,
+    staged: 0,
+    unstaged: 0,
+    untracked: 0,
+  });
+
+  const fullConflictWindow = Array.from({ length: 500 }, (_, i) => `UU conflict-${i}.txt\0`).join("");
+  const displacedStaged = buildWorkspaceSnapshot(`${fullConflictWindow}M  staged.txt\0`);
+  assert.equal(displacedStaged.entries.files.length, 500);
+  assert.equal(displacedStaged.entries.priorityFiles.length, 500);
+  assert.equal(displacedStaged.entries.files.some((file) => file.path === "staged.txt"), false);
+  assert.equal(displacedStaged.entries.priorityFiles.some((file) => file.path === "staged.txt"), false);
+  assert.deepEqual(displacedStaged.entries.counts, {
+    conflict: 500,
+    staged: 1,
+    unstaged: 0,
+    untracked: 0,
+  });
+
+  const untrackedFiles = Array.from({ length: 500 }, (_, i) => `?? untracked-${i}.txt\0`).join("");
+  const stagedAfterUntracked = buildWorkspaceSnapshot(`${untrackedFiles}M  staged.txt\0`);
+  assert.equal(stagedAfterUntracked.entries.files.some((file) => file.path === "staged.txt"), false);
+  assert.ok(stagedAfterUntracked.entries.priorityFiles.some((file) => file.path === "staged.txt"));
+  assert.equal(stagedAfterUntracked.entries.priorityFiles.at(-1).path, "staged.txt");
+  assert.equal(stagedAfterUntracked.entries.priorityFiles.length, 500);
+  assert.deepEqual(stagedAfterUntracked.entries.counts, {
+    conflict: 0,
+    staged: 1,
+    unstaged: 0,
+    untracked: 500,
+  });
+});
+
 test("workspace entries keep distinct records even when paths repeat", async () => {
   const repo = makeTempDir("workspace-duplicate-path-");
   gitSync(repo, ["init", "-b", "main"]);
@@ -585,6 +642,34 @@ test("workspace entries keep distinct records even when paths repeat", async () 
   assert.equal(samePathEntries.length, 2);
   assert.deepEqual(new Set(samePathEntries.map((file) => file.xy)), new Set(["D ", "??"]));
   assert.equal(changes.entries.totalFiles, 2);
+});
+
+test("overview and workspace status ignore submodule-internal dirt consistently", async () => {
+  const sub = makeTempDir("workspace-submodule-source-");
+  gitSync(sub, ["init", "-b", "main"]);
+  writeFileSync(join(sub, "sub.txt"), "clean\n");
+  gitSync(sub, ["add", "."]);
+  gitSync(sub, ["commit", "-m", "sub initial"]);
+
+  const repo = makeTempDir("workspace-submodule-parent-");
+  gitSync(repo, ["init", "-b", "main"]);
+  writeFileSync(join(repo, "root.txt"), "root\n");
+  gitSync(repo, ["add", "."]);
+  gitSync(repo, ["commit", "-m", "parent initial"]);
+  gitSync(repo, ["-c", "protocol.file.allow=always", "submodule", "add", sub, "vendor/sub"]);
+  gitSync(repo, ["commit", "-am", "add submodule"]);
+
+  writeFileSync(join(repo, "vendor/sub/sub.txt"), "dirty\n");
+  assert.match(gitSync(repo, ["status", "--porcelain"]), /vendor\/sub/);
+
+  const overview = await getOverview(repo);
+  assert.equal(overview.state, "ready");
+  assert.equal(overview.status.dirty, false);
+  assert.equal(overview.status.total, 0);
+
+  const changes = await getWorkspaceChanges(repo);
+  assert.equal(changes.entries.totalFiles, 0);
+  assert.deepEqual(changes.entries.files, []);
 });
 
 test("buildGitEnv preserves Windows runtime vars, scrubs secrets/overrides, and isolates git flags", () => {

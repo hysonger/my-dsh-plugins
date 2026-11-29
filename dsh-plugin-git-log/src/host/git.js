@@ -463,6 +463,7 @@ export function parseStatusSummary(raw) {
   let total = 0;
 
   for (const entry of iterateStatusEntries(raw)) {
+    if (entry.indexStatus === "!" && entry.workTreeStatus === "!") continue;
     total += 1;
     if (entry.untracked) {
       untracked += 1;
@@ -570,7 +571,7 @@ export async function getOverview(rawCwd, options = {}) {
       ],
       options,
     ),
-    runGit(repoRoot, ["status", "--porcelain=v1", "-z"], options),
+    runGit(repoRoot, ["status", "--porcelain=v1", "-z", "--ignore-submodules=dirty"], options),
     listRemotes(repoRoot, options),
   ]);
 
@@ -683,6 +684,117 @@ export function validateWorkspaceStatusResult(result) {
 }
 
 /**
+ * Build a read-only workspace snapshot from porcelain v1 NUL-delimited status.
+ *
+ * `files` remains the legacy first-N view so older clients keep an accurate
+ * truncation label. `priorityFiles` is only added when truncated and keeps the
+ * highest-priority records while restoring their original Git order. Counts
+ * always cover the complete scan, independent of either display cap.
+ *
+ * @param {string} raw
+ * @param {number} [maxFiles]
+ */
+export function buildWorkspaceSnapshot(raw, maxFiles = MAX_DETAIL_FILES) {
+  const limit = Number.isInteger(maxFiles) && maxFiles > 0 ? maxFiles : MAX_DETAIL_FILES;
+  const files = [];
+  const priorityBuckets = [[], [], [], []];
+  const stagedFiles = [];
+  const untrackedFiles = [];
+  const counts = { conflict: 0, staged: 0, unstaged: 0, untracked: 0 };
+  let totalFiles = 0;
+  let order = 0;
+
+  for (const entry of iterateStatusEntries(raw)) {
+    if (entry.indexStatus === "!" && entry.workTreeStatus === "!") continue;
+
+    const normalized = {
+      xy: `${entry.indexStatus}${entry.workTreeStatus}`,
+      path: entry.path,
+      oldPath: entry.oldPath,
+      kind: entry.path.endsWith("/") ? "directory" : "file",
+    };
+    totalFiles += 1;
+    if (files.length < limit) files.push(normalized);
+
+    let rank;
+    if (entry.conflicted) {
+      counts.conflict += 1;
+      rank = 0;
+    } else if (entry.untracked) {
+      counts.untracked += 1;
+      rank = 3;
+    } else {
+      const staged = entry.indexStatus !== " " && entry.indexStatus !== "?" && entry.indexStatus !== "!";
+      const unstaged = entry.workTreeStatus !== " " && entry.workTreeStatus !== "?" && entry.workTreeStatus !== "!";
+      if (staged) counts.staged += 1;
+      if (unstaged) counts.unstaged += 1;
+      rank = staged ? 1 : unstaged ? 2 : 3;
+    }
+    if (priorityBuckets[rank].length < limit) {
+      priorityBuckets[rank].push({ entry: normalized, order });
+    }
+    order += 1;
+
+    // Keep the original two groups for older clients. The flat entries list is
+    // intentionally not deduplicated and preserves each XY record.
+    if (entry.conflicted) continue;
+    if (entry.untracked) {
+      if (untrackedFiles.length < limit) {
+        untrackedFiles.push({
+          status: "?",
+          path: entry.path,
+          kind: entry.path.endsWith("/") ? "directory" : "file",
+        });
+      }
+      continue;
+    }
+    if (entry.indexStatus === " " || entry.indexStatus === "?" || entry.indexStatus === "!") continue;
+    if (stagedFiles.length < limit) {
+      stagedFiles.push({
+        status: entry.indexStatus,
+        path: entry.path,
+        oldPath: entry.oldPath,
+      });
+    }
+  }
+
+  const prioritized = [];
+  for (const bucket of priorityBuckets) {
+    for (const candidate of bucket) {
+      if (prioritized.length >= limit) break;
+      prioritized.push(candidate);
+    }
+    if (prioritized.length >= limit) break;
+  }
+  prioritized.sort((a, b) => a.order - b.order);
+
+  const truncated = totalFiles > files.length;
+  const entries = {
+    files,
+    totalFiles,
+    truncated,
+    counts,
+  };
+  if (truncated) {
+    entries.priorityFiles = prioritized.map((candidate) => candidate.entry);
+  }
+
+  return {
+    entries,
+    staged: {
+      files: stagedFiles,
+      totalFiles: counts.staged,
+      truncated: counts.staged > stagedFiles.length,
+    },
+    untracked: {
+      files: untrackedFiles,
+      totalFiles: counts.untracked,
+      truncated: counts.untracked > untrackedFiles.length,
+    },
+  };
+}
+
+/**
  * List all Git status path metadata without returning file contents.
  *
  * The detailed view deliberately uses `-uall`, unlike the lightweight overview.
@@ -728,71 +840,14 @@ export async function getWorkspaceChanges(rawCwd, options = {}) {
 
   validateWorkspaceStatusResult(statusRes);
 
-  const entryFiles = [];
-  const stagedFiles = [];
-  const untrackedFiles = [];
-  let entryTotal = 0;
-  let stagedTotal = 0;
-  let untrackedTotal = 0;
-  for (const entry of iterateStatusEntries(statusRes.stdout)) {
-    if (entry.indexStatus === "!" && entry.workTreeStatus === "!") continue;
-
-    if (entryTotal < MAX_DETAIL_FILES) {
-      entryFiles.push({
-        xy: `${entry.indexStatus}${entry.workTreeStatus}`,
-        path: entry.path,
-        oldPath: entry.oldPath,
-        kind: entry.path.endsWith("/") ? "directory" : "file",
-      });
-    }
-    entryTotal += 1;
-
-    // Keep the original two groups for older clients. The flat entries list is
-    // the complete view and intentionally does not deduplicate paths or split XY.
-    if (entry.conflicted) continue;
-    if (entry.untracked) {
-      if (untrackedTotal < MAX_DETAIL_FILES) {
-        untrackedFiles.push({
-          status: "?",
-          path: entry.path,
-          kind: entry.path.endsWith("/") ? "directory" : "file",
-        });
-      }
-      untrackedTotal += 1;
-      continue;
-    }
-    if (entry.indexStatus === " " || entry.indexStatus === "?" || entry.indexStatus === "!") continue;
-    if (stagedTotal < MAX_DETAIL_FILES) {
-      stagedFiles.push({
-        status: entry.indexStatus,
-        path: entry.path,
-        oldPath: entry.oldPath,
-      });
-    }
-    stagedTotal += 1;
-  }
-
+  const snapshot = buildWorkspaceSnapshot(statusRes.stdout);
   return {
     ok: true,
     state: "ready",
     cwd,
     repoRoot,
     repoName,
-    entries: {
-      files: entryFiles,
-      totalFiles: entryTotal,
-      truncated: entryTotal > entryFiles.length,
-    },
-    staged: {
-      files: stagedFiles,
-      totalFiles: stagedTotal,
-      truncated: stagedTotal > stagedFiles.length,
-    },
-    untracked: {
-      files: untrackedFiles,
-      totalFiles: untrackedTotal,
-      truncated: untrackedTotal > untrackedFiles.length,
-    },
+    ...snapshot,
   };
 }
 
