@@ -159,6 +159,14 @@ test("routes serve overview, commits, commit detail, and file diff end-to-end", 
   assert.equal(changesRes.status, 200);
   assert.deepEqual(changesRes.json.staged.files, [{ status: "M", path: "index.js", oldPath: null }]);
   assert.deepEqual(changesRes.json.untracked.files, [{ status: "?", path: "new file.txt", kind: "file" }]);
+  assert.deepEqual(changesRes.json.entries, {
+    files: [
+      { xy: "M ", path: "index.js", oldPath: null, kind: "file" },
+      { xy: "??", path: "new file.txt", oldPath: null, kind: "file" },
+    ],
+    totalFiles: 2,
+    truncated: false,
+  });
   const noChangesHeader = await invoke("GET", `${CHANGES_PATH}?cwd=${encodeURIComponent(dir)}`);
   assert.equal(noChangesHeader.status, 403);
   const headChanges = await invoke("HEAD", `${CHANGES_PATH}?cwd=${encodeURIComponent(dir)}`, headers);

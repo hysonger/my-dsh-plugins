@@ -918,7 +918,7 @@ window.__ModuleLoader__.load({
   white-space: pre;
 }
 
-/* Staged and untracked read-only status list */
+/* Read-only workspace status list */
 .dsh-gl-changes-pane {
   display: flex;
   flex: 1 1 auto;
@@ -938,24 +938,9 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-secondary, #57606a);
 }
 
-.dsh-gl-change-group {
-  display: flex;
+.dsh-gl-change-note {
   flex: none;
-  flex-direction: column;
-  gap: 5px;
-  margin-bottom: 16px;
-}
-
-.dsh-gl-change-heading {
-  margin: 0 2px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 20px;
-  color: var(--dsw-alias-label-secondary, #57606a);
-}
-
-.dsh-gl-change-note,
-.dsh-gl-change-empty {
+  margin-bottom: 8px;
   padding: 7px 9px;
   border-radius: var(--dsw-radius-sm, 6px);
   background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.05));
@@ -963,8 +948,33 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-tertiary, #6e7781);
 }
 
+.dsh-gl-change-clean {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  padding: 24px 18px;
+  box-sizing: border-box;
+  text-align: center;
+  color: var(--dsw-alias-label-secondary, #57606a);
+}
+
+.dsh-gl-change-clean-icon {
+  color: var(--dsw-alias-state-success-primary, #16a34a);
+}
+
+.dsh-gl-change-clean-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary, #57606a);
+}
+
 .dsh-gl-change-list {
   display: flex;
+  flex: none;
   flex-direction: column;
   margin: 0;
   padding: 0;
@@ -1009,6 +1019,22 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-tertiary, #6e7781);
   font-size: 10px;
   line-height: 16px;
+}
+
+.dsh-gl-change-status {
+  flex: 0 1 auto;
+  max-width: 58%;
+  margin-left: auto;
+  color: var(--dsw-alias-label-secondary, #57606a);
+  font-size: 10.5px;
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.dsh-gl-change-status--conflict {
+  color: var(--dsw-alias-state-error-primary, #dc2626);
+  font-weight: 600;
 }
 
 .dsh-gl-changes-pane .dsh-gl-error-banner {
@@ -1405,7 +1431,7 @@ const LOCALES = {
   zh: {
     "tab.title": "Git 日志",
     "guide.title": "Git 日志",
-    "guide.description": "查看当前工作区仓库的分支、提交图谱、文件 Diff，以及暂存与未追踪文件状态。",
+    "guide.description": "查看当前工作区仓库的分支、提交图谱、文件 Diff，以及完整的工作区状态清单。",
     "shortcut.label": "打开 Git 日志",
     "shortcut.noSession": "当前没有关联工作区的会话",
     "filesAction.tooltip": "查看 Git 日志",
@@ -1423,23 +1449,33 @@ const LOCALES = {
     "empty.noMatches.title": "未找到匹配的提交",
     "empty.noMatches.sub": "请尝试调整搜索关键词、筛选范围或分支选择。",
     "header.refresh": "刷新 Git 日志",
-    "header.refreshChanges": "刷新暂存与未追踪",
+    "header.refreshChanges": "刷新工作区状态",
     "header.searchToggle": "显示或隐藏搜索栏",
     "view.switchLabel": "Git 日志内容",
     "view.history": "提交历史",
-    "view.changes": "暂存与未追踪",
-    "changes.loading": "正在读取暂存区与未追踪文件…",
-    "changes.scopeNote": "只读状态清单，不显示 Diff 或文件正文；未暂存修改、intent-to-add 与冲突文件不在此列出。",
-    "changes.staged": "已暂存（{count}）",
-    "changes.untracked": "未追踪（{count}）",
-    "changes.stagedEmpty": "暂存区没有变更。",
-    "changes.untrackedEmpty": "没有未追踪文件。",
+    "view.changes": "工作区状态",
+    "changes.loading": "正在读取工作区状态…",
+    "changes.scopeNote": "只读状态清单，不显示 Diff 或文件正文；逐条显示 Git 状态，右侧标注修改类型。",
+    "changes.clean": "工作区是干净的！",
     "changes.groupTruncated": "仅显示前 {shown} 项，共 {total} 项。",
     "changes.directory": "目录",
+    "changes.status.staged": "已暂存{type}",
+    "changes.status.unstaged": "未暂存{type}",
+    "changes.status.both": "已暂存{index} · 未暂存{worktree}",
+    "changes.status.conflict": "冲突（{xy}）",
+    "changes.status.untracked": "未追踪",
+    "changes.type.added": "新增",
+    "changes.type.modified": "修改",
+    "changes.type.deleted": "删除",
+    "changes.type.renamed": "重命名",
+    "changes.type.copied": "复制",
+    "changes.type.typeChange": "类型变更",
+    "changes.type.unmerged": "未合并",
     "changes.error.timeout": "读取 Git 状态超时，请重试。",
     "changes.error.metadataLimit": "Git 状态数据量过大，无法完整读取；请在仓库外清理部分未追踪文件后重试。",
     "changes.error.gitMissing": "宿主环境未检测到 git 命令。",
     "changes.error.gitError": "Git 状态读取失败，请重试。",
+    "changes.error.unavailable": "状态清单不可用，请重载插件后重试。",
     "header.detached": "游离 HEAD",
     "header.unborn": "无提交",
     "header.dirtyTooltip": "工作区有未提交变更：已暂存 {staged}、已修改 {modified}、未跟踪 {untracked}、冲突 {conflicted}",
@@ -1487,7 +1523,7 @@ const LOCALES = {
   en: {
     "tab.title": "Git Log",
     "guide.title": "Git Log",
-    "guide.description": "Inspect branches, commit graph, file diffs, and staged or untracked file status for the active workspace.",
+    "guide.description": "Inspect branches, commit graph, file diffs, and the complete workspace status list for the active workspace.",
     "shortcut.label": "Open Git Log",
     "shortcut.noSession": "No active session with a workspace",
     "filesAction.tooltip": "Open Git Log",
@@ -1505,23 +1541,33 @@ const LOCALES = {
     "empty.noMatches.title": "No matching commits",
     "empty.noMatches.sub": "Try clearing filters or changing the selected branch.",
     "header.refresh": "Refresh Git Log",
-    "header.refreshChanges": "Refresh staged and untracked",
+    "header.refreshChanges": "Refresh workspace status",
     "header.searchToggle": "Toggle search filter",
     "view.switchLabel": "Git Log content",
     "view.history": "History",
-    "view.changes": "Staged & untracked",
-    "changes.loading": "Reading staged and untracked files…",
-    "changes.scopeNote": "Read-only status list without diffs or file contents. Unstaged edits, intent-to-add and conflicted files are not listed.",
-    "changes.staged": "Staged ({count})",
-    "changes.untracked": "Untracked ({count})",
-    "changes.stagedEmpty": "No staged changes.",
-    "changes.untrackedEmpty": "No untracked files.",
+    "view.changes": "Workspace status",
+    "changes.loading": "Reading workspace status…",
+    "changes.scopeNote": "Read-only status list without diffs or file contents. Each Git record is listed with its change type on the right.",
+    "changes.clean": "Working tree is clean!",
     "changes.groupTruncated": "Showing first {shown} of {total} entries.",
     "changes.directory": "Directory",
+    "changes.status.staged": "Staged {type}",
+    "changes.status.unstaged": "Unstaged {type}",
+    "changes.status.both": "Staged {index} · unstaged {worktree}",
+    "changes.status.conflict": "Conflict ({xy})",
+    "changes.status.untracked": "Untracked",
+    "changes.type.added": "addition",
+    "changes.type.modified": "modification",
+    "changes.type.deleted": "deletion",
+    "changes.type.renamed": "rename",
+    "changes.type.copied": "copy",
+    "changes.type.typeChange": "type change",
+    "changes.type.unmerged": "unmerged",
     "changes.error.timeout": "Reading Git status timed out. Try again.",
     "changes.error.metadataLimit": "Git status exceeded the metadata limit. Reduce untracked files outside the plugin and retry.",
     "changes.error.gitMissing": "Git executable not found on host.",
     "changes.error.gitError": "Failed to read Git status. Try again.",
+    "changes.error.unavailable": "Status list is unavailable. Reload the plugin and try again.",
     "header.detached": "detached",
     "header.unborn": "unborn",
     "header.dirtyTooltip": "Working tree changes: {staged} staged, {modified} modified, {untracked} untracked, {conflicted} conflicted",
@@ -1571,6 +1617,48 @@ const LOCALES = {
 function formatMessage(template, vars) {
   if (!vars || typeof template !== "string") return template;
   return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
+}
+
+const CHANGE_TYPE_KEYS = {
+  A: "added",
+  M: "modified",
+  D: "deleted",
+  R: "renamed",
+  C: "copied",
+  T: "typeChange",
+  U: "unmerged",
+};
+
+function changeTypeName(code, t) {
+  const key = CHANGE_TYPE_KEYS[code];
+  return key ? t(`changes.type.${key}`) : code;
+}
+
+function describeChangeStatus(file, t) {
+  const xy = file.xy;
+  const indexStatus = xy[0];
+  const workTreeStatus = xy[1];
+  if (xy === "??") return { label: t("changes.status.untracked"), conflict: false };
+  const conflict = indexStatus === "U"
+    || workTreeStatus === "U"
+    || (indexStatus === "A" && workTreeStatus === "A")
+    || (indexStatus === "D" && workTreeStatus === "D");
+  if (conflict) return { label: t("changes.status.conflict", { xy }), conflict: true };
+
+  const staged = indexStatus !== " " && indexStatus !== "?" && indexStatus !== "!";
+  const unstaged = workTreeStatus !== " " && workTreeStatus !== "?" && workTreeStatus !== "!";
+  if (staged && unstaged) {
+    return {
+      label: t("changes.status.both", {
+        index: changeTypeName(indexStatus, t),
+        worktree: changeTypeName(workTreeStatus, t),
+      }),
+      conflict: false,
+    };
+  }
+  if (staged) return { label: t("changes.status.staged", { type: changeTypeName(indexStatus, t) }), conflict: false };
+  if (unstaged) return { label: t("changes.status.unstaged", { type: changeTypeName(workTreeStatus, t) }), conflict: false };
+  return { label: xy, conflict: false };
 }
 
 function makeFallbackTranslate() {
@@ -1828,6 +1916,26 @@ function InfoIcon({ size = 14 }) {
     },
     h("circle", { cx: 8, cy: 8, r: 6.25 }),
     h("path", { d: "M8 7.25v4M8 4.75h.01" }),
+  );
+}
+
+function WorkspaceCleanIcon({ size = 34 }) {
+  return h(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.5,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      className: "dsh-gl-change-clean-icon",
+      "aria-hidden": "true",
+    },
+    h("circle", { cx: 12, cy: 12, r: 8.5 }),
+    h("path", { d: "m8 12 2.5 2.5L16.5 9" }),
   );
 }
 
@@ -3320,47 +3428,79 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
             ? t("changes.error.gitError")
             : currentChangesState.error;
 
-    const renderChangeGroup = (titleKey, group, emptyKey) => {
-      const files = group?.files ?? [];
-      const totalFiles = group?.totalFiles ?? files.length;
-      return h(
-        "section",
-        { className: "dsh-gl-change-group" },
-        h("h3", { className: "dsh-gl-change-heading" }, t(titleKey, { count: totalFiles })),
-        group?.truncated
-          ? h(
-            "div",
-            { className: "dsh-gl-change-note" },
-            t("changes.groupTruncated", { shown: files.length, total: totalFiles }),
-          )
-          : null,
-        files.length === 0
-          ? h("div", { className: "dsh-gl-change-empty" }, t(emptyKey))
-          : h(
+    const changesEntries = changesData?.entries;
+    const changesEntriesValid = Boolean(
+      changesEntries
+      && Array.isArray(changesEntries.files)
+      && Number.isInteger(changesEntries.totalFiles)
+      && changesEntries.totalFiles >= 0
+      && changesEntries.totalFiles >= changesEntries.files.length
+      && typeof changesEntries.truncated === "boolean"
+      && changesEntries.truncated === (changesEntries.totalFiles > changesEntries.files.length)
+      && (changesEntries.totalFiles === 0 || changesEntries.files.length > 0)
+      && changesEntries.files.every((file) => (
+        typeof file?.xy === "string"
+        && file.xy.length === 2
+        && typeof file?.path === "string"
+        && file.path.length > 0
+        && (file.oldPath === null || (typeof file.oldPath === "string" && file.oldPath.length > 0))
+        && (file.kind === "file" || file.kind === "directory")
+      )),
+    );
+    const changesProtocolErrorText = changesData && !changesEntriesValid
+      ? t("changes.error.unavailable")
+      : null;
+    const changesEntryFiles = changesEntriesValid ? changesEntries.files : [];
+    const changesEntryTotal = changesEntriesValid ? changesEntries.totalFiles : 0;
+    const changesContent = !changesEntriesValid
+      ? null
+      : changesEntryTotal === 0
+        ? h(
+          "div",
+          { className: "dsh-gl-change-clean", role: "status" },
+          h(WorkspaceCleanIcon, { size: 36 }),
+          h("p", { className: "dsh-gl-change-clean-text" }, t("changes.clean")),
+        )
+        : h(
+          Fragment,
+          null,
+          changesEntries.truncated
+            ? h(
+              "div",
+              { className: "dsh-gl-change-note" },
+              t("changes.groupTruncated", { shown: changesEntryFiles.length, total: changesEntryTotal }),
+            )
+            : null,
+          h(
             "ul",
             { className: "dsh-gl-change-list" },
-            ...files.map((file) => {
+            ...changesEntryFiles.map((file, index) => {
               const labelText = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
-              const badgeClass = file.status === "?"
-                ? "dsh-gl-file-badge--untracked"
-                : `dsh-gl-file-badge--${file.status}`;
+              const status = describeChangeStatus(file, t);
               return h(
                 "li",
                 {
-                  key: `${file.status}:${file.oldPath ?? ""}:${file.path}`,
+                  key: `${file.xy}:${file.oldPath ?? ""}:${file.path}:${index}`,
                   className: "dsh-gl-change-file",
                   "data-change-kind": file.kind ?? "file",
+                  "data-git-status": file.xy,
                 },
-                h("span", { className: `dsh-gl-file-badge ${badgeClass}` }, file.status),
                 h("span", { className: "dsh-gl-file-path", title: labelText }, labelText),
                 file.kind === "directory"
                   ? h("span", { className: "dsh-gl-change-kind" }, t("changes.directory"))
                   : null,
+                h(
+                  "span",
+                  {
+                    className: `dsh-gl-change-status${status.conflict ? " dsh-gl-change-status--conflict" : ""}`,
+                    title: `${status.label} · Git XY ${file.xy}`,
+                  },
+                  status.label,
+                ),
               );
             }),
           ),
-      );
-    };
+        );
 
     const changesUnavailableText = currentChangesState.data && currentChangesState.data.state !== "ready"
       ? currentChangesState.data.state === "git-missing"
@@ -3377,11 +3517,11 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       { className: "dsh-gl-changes-pane" },
       currentChangesState.loading
         ? h("div", { className: "dsh-gl-change-loading", role: "status" }, t("changes.loading"))
-        : changesErrorText || changesUnavailableText
+        : changesErrorText || changesUnavailableText || changesProtocolErrorText
           ? h(
             "div",
             { className: "dsh-gl-error-banner", role: "alert" },
-            h("span", null, changesErrorText || changesUnavailableText),
+            h("span", null, changesErrorText || changesUnavailableText || changesProtocolErrorText),
             h(
               "button",
               { type: "button", className: "dsh-gl-btn", onClick: () => { void refreshCurrentView(); } },
@@ -3389,12 +3529,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
             ),
           )
           : changesData
-            ? h(
-              Fragment,
-              null,
-              renderChangeGroup("changes.staged", changesData.staged, "changes.stagedEmpty"),
-              renderChangeGroup("changes.untracked", changesData.untracked, "changes.untrackedEmpty"),
-            )
+            ? changesContent
             : h("div", { className: "dsh-gl-change-loading" }, t("changes.loading")),
     );
 

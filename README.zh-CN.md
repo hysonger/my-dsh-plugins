@@ -14,7 +14,7 @@
 | [dsh-plugin-mermaid](dsh-plugin-mermaid/README.md) | 0.2.0 | Mermaid 图表渲染、缩放、平移和大图预览 |
 | [dsh-plugin-sleep-control](dsh-plugin-sleep-control/README.md) | 0.2.0 | 会话运行时防睡眠（macOS/Windows）及仅 macOS 的经管理员授权睡眠控制 |
 | [dsh-plugin-opencode-go-session](dsh-plugin-opencode-go-session/README.md) | 0.1.1 | 修复显式协议 OpenCode Go 路由的会话头，含受限的一次性协议迁移及升级停用背景 |
-| [dsh-plugin-git-log](dsh-plugin-git-log/README.md) | 0.1.0 | 绑定当前会话工作区的右侧边栏 Git 日志标签页，支持分支/引用筛选、提交图谱、搜索、按文件 Diff 预览，以及只读的暂存区/未追踪文件状态清单 |
+| [dsh-plugin-git-log](dsh-plugin-git-log/README.md) | 0.1.0 | 绑定当前会话工作区的右侧边栏 Git 日志标签页，支持分支/引用筛选、提交图谱、搜索、按文件 Diff 预览，以及只读的完整工作区状态清单 |
 | [dsh-plugin-subagent-model](dsh-plugin-subagent-model/README.md) | 0.1.0 | 在可继续子智能体会话的输入栏中只读显示当前模型、思考强度与详情卡片 |
 
 ## 第三方插件（已审计，但不纳入组合包）

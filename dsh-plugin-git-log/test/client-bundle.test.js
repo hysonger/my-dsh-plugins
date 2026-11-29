@@ -488,6 +488,18 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   const sampleChanges = {
     ok: true,
     state: "ready",
+    entries: {
+      files: [
+        { xy: "RM", path: "src/new-name.js", oldPath: "src/old-name.js", kind: "file" },
+        { xy: " M", path: "src/unstaged.js", oldPath: null, kind: "file" },
+        { xy: " A", path: "src/intent-to-add.js", oldPath: null, kind: "file" },
+        { xy: "UU", path: "src/conflict.js", oldPath: null, kind: "file" },
+        { xy: "??", path: "notes/中文.txt", oldPath: null, kind: "file" },
+        { xy: "??", path: "nested-repo/", oldPath: null, kind: "directory" },
+      ],
+      totalFiles: 6,
+      truncated: false,
+    },
     staged: {
       files: [{ status: "R", path: "src/new-name.js", oldPath: "src/old-name.js" }],
       totalFiles: 1,
@@ -636,7 +648,7 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   tree = renderBody();
   assert.match(collectTreeText(tree), /newLine\(\);/);
 
-  // Switch to the read-only staged/untracked list.
+  // Switch to the read-only complete workspace status list.
   const changesViewButton = collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "changes")[0];
   assert.ok(changesViewButton);
   changesViewButton.props.onClick();
@@ -645,11 +657,22 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   const changesText = collectTreeText(tree);
-  assert.match(changesText, /Staged \(1\)/);
+  assert.doesNotMatch(changesText, /Staged \(\d+\)/);
+  assert.match(changesText, /Staged rename · unstaged modification/);
+  assert.match(changesText, /Unstaged modification/);
+  assert.match(changesText, /Unstaged addition/);
+  assert.match(changesText, /Conflict \(UU\)/);
+  assert.match(changesText, /Untracked/);
   assert.match(changesText, /src\/old-name\.js → src\/new-name\.js/);
+  assert.match(changesText, /src\/unstaged\.js/);
+  assert.match(changesText, /src\/intent-to-add\.js/);
+  assert.match(changesText, /src\/conflict\.js/);
   assert.match(changesText, /notes\/中文\.txt/);
   assert.match(changesText, /nested-repo\//);
   assert.match(changesText, /Directory/);
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-group").length, 0);
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-heading").length, 0);
+  assert.equal(collectNodes(tree, (n) => n.props?.["data-git-status"] !== undefined).length, 6);
   const changesPane = collectNodes(tree, (n) => n.props?.className === "dsh-gl-changes-pane")[0];
   assert.ok(changesPane);
   assert.doesNotMatch(collectTreeText(changesPane), /Unstaged edits, intent-to-add and conflicted files are not listed/);
@@ -741,6 +764,71 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-file-btn").length, 0);
   assert.equal(openedResources.length, 1, "status rows must not open workspace resources");
 
+  const cleanChanges = {
+    ...sampleChanges,
+    entries: { files: [], totalFiles: 0, truncated: false },
+    staged: { files: [], totalFiles: 0, truncated: false },
+    untracked: { files: [], totalFiles: 0, truncated: false },
+  };
+  changesResponder = () => Promise.resolve(jsonResponse(cleanChanges));
+  let refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Working tree is clean!/);
+  const cleanState = collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-clean")[0];
+  assert.ok(cleanState);
+  assert.equal(cleanState.props.role, "status");
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-list").length, 0);
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-heading").length, 0);
+
+  const { entries: _entries, ...legacyChanges } = sampleChanges;
+  changesResponder = () => Promise.resolve(jsonResponse(legacyChanges));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Status list is unavailable/);
+  assert.doesNotMatch(collectTreeText(tree), /Working tree is clean!/);
+
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...cleanChanges,
+    entries: { files: [], totalFiles: 0, truncated: true },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Status list is unavailable/);
+  assert.doesNotMatch(collectTreeText(tree), /Working tree is clean!/);
+
+  changesResponder = () => Promise.resolve(jsonResponse({
+    ...sampleChanges,
+    entries: {
+      files: [{ xy: "M ", path: "bad.js", oldPath: { toString: null }, kind: "file" }],
+      totalFiles: 1,
+      truncated: false,
+    },
+  }));
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Status list is unavailable/);
+  assert.doesNotMatch(collectTreeText(tree), /Working tree is clean!/);
+
   // Structured errors are localized and never masquerade as empty groups.
   changesResponder = () => Promise.resolve({
     ok: false,
@@ -749,7 +837,7 @@ test("ready-state client flow covers commits, workspace changes, structured erro
       return { ok: false, error: { code: "metadata-limit", message: "too much status" } };
     },
   });
-  let refreshChangesButton = collectNodes(
+  refreshChangesButton = collectNodes(
     tree,
     (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
   )[0];
@@ -757,7 +845,7 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.match(collectTreeText(tree), /Git status exceeded the metadata limit/);
-  assert.doesNotMatch(collectTreeText(tree), /No staged changes\./);
+  assert.doesNotMatch(collectTreeText(tree), /Working tree is clean!/);
 
   changesResponder = () => Promise.resolve({
     ok: false,
@@ -801,20 +889,23 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   assert.equal(changeRequests.length, 2);
   assert.equal(changeRequests[0].signal.aborted, true);
 
-  const newerChanges = {
+  const singleFileChanges = (path) => ({
     ...sampleChanges,
-    staged: { files: [{ status: "M", path: "src/newer.js", oldPath: null }], totalFiles: 1, truncated: false },
+    entries: {
+      files: [{ xy: "M ", path, oldPath: null, kind: "file" }],
+      totalFiles: 1,
+      truncated: false,
+    },
+    staged: { files: [{ status: "M", path, oldPath: null }], totalFiles: 1, truncated: false },
     untracked: { files: [], totalFiles: 0, truncated: false },
-  };
+  });
+  const newerChanges = singleFileChanges("src/newer.js");
   changeRequests[1].resolve(newerChanges);
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.match(collectTreeText(tree), /src\/newer\.js/);
 
-  changeRequests[0].resolve({
-    ...sampleChanges,
-    staged: { files: [{ status: "M", path: "src/stale.js", oldPath: null }], totalFiles: 1, truncated: false },
-  });
+  changeRequests[0].resolve(singleFileChanges("src/stale.js"));
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.match(collectTreeText(tree), /src\/newer\.js/);
@@ -843,17 +934,11 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   assert.equal(changeRequests.length, 4);
   assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
   assert.doesNotMatch(collectTreeText(tree), /src\/newer\.js/);
-  changeRequests[3].resolve({
-    ...newerChanges,
-    staged: { files: [{ status: "M", path: "src/visible.js", oldPath: null }], totalFiles: 1, truncated: false },
-  });
+  changeRequests[3].resolve(singleFileChanges("src/visible.js"));
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.match(collectTreeText(tree), /src\/visible\.js/);
-  changeRequests[2].resolve({
-    ...newerChanges,
-    staged: { files: [{ status: "M", path: "src/hidden-stale.js", oldPath: null }], totalFiles: 1, truncated: false },
-  });
+  changeRequests[2].resolve(singleFileChanges("src/hidden-stale.js"));
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.match(collectTreeText(tree), /src\/visible\.js/);
@@ -877,10 +962,7 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   tree = renderBody();
   reactMock.flushEffects();
   assert.equal(changeRequests.length, 5);
-  changeRequests[4].resolve({
-    ...newerChanges,
-    staged: { files: [{ status: "M", path: "src/before-leave.js", oldPath: null }], totalFiles: 1, truncated: false },
-  });
+  changeRequests[4].resolve(singleFileChanges("src/before-leave.js"));
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.match(collectTreeText(tree), /src\/before-leave\.js/);
@@ -901,10 +983,7 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   assert.equal(tree.props["data-git-log-active-view"], "history");
   assert.equal(changeRequests.length, 6, "no extra query may escape the cwd/view preflight");
 
-  changeRequests[5].resolve({
-    ...newerChanges,
-    staged: { files: [{ status: "M", path: "src/old-workspace.js", oldPath: null }], totalFiles: 1, truncated: false },
-  });
+  changeRequests[5].resolve(singleFileChanges("src/old-workspace.js"));
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.doesNotMatch(collectTreeText(tree), /src\/old-workspace\.js/);

@@ -683,11 +683,12 @@ export function validateWorkspaceStatusResult(result) {
 }
 
 /**
- * List staged and untracked path metadata without returning file contents.
+ * List all Git status path metadata without returning file contents.
  *
  * The detailed view deliberately uses `-uall`, unlike the lightweight overview.
  * Its primary status command fails explicitly on timeout, overflow, or Git errors
- * so an unavailable snapshot is never rendered as two empty groups.
+ * so an unavailable snapshot is never rendered as a clean workspace. The flat
+ * entries list preserves each porcelain record and its original XY status.
  *
  * @param {string | undefined} rawCwd
  * @param {{ timeoutMs?: number }} [options]
@@ -727,11 +728,27 @@ export async function getWorkspaceChanges(rawCwd, options = {}) {
 
   validateWorkspaceStatusResult(statusRes);
 
+  const entryFiles = [];
   const stagedFiles = [];
   const untrackedFiles = [];
+  let entryTotal = 0;
   let stagedTotal = 0;
   let untrackedTotal = 0;
   for (const entry of iterateStatusEntries(statusRes.stdout)) {
+    if (entry.indexStatus === "!" && entry.workTreeStatus === "!") continue;
+
+    if (entryTotal < MAX_DETAIL_FILES) {
+      entryFiles.push({
+        xy: `${entry.indexStatus}${entry.workTreeStatus}`,
+        path: entry.path,
+        oldPath: entry.oldPath,
+        kind: entry.path.endsWith("/") ? "directory" : "file",
+      });
+    }
+    entryTotal += 1;
+
+    // Keep the original two groups for older clients. The flat entries list is
+    // the complete view and intentionally does not deduplicate paths or split XY.
     if (entry.conflicted) continue;
     if (entry.untracked) {
       if (untrackedTotal < MAX_DETAIL_FILES) {
@@ -761,6 +778,11 @@ export async function getWorkspaceChanges(rawCwd, options = {}) {
     cwd,
     repoRoot,
     repoName,
+    entries: {
+      files: entryFiles,
+      totalFiles: entryTotal,
+      truncated: entryTotal > entryFiles.length,
+    },
     staged: {
       files: stagedFiles,
       totalFiles: stagedTotal,

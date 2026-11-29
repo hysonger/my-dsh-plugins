@@ -378,7 +378,7 @@ test("real git repo: root commit, unicode paths, rename, merge, branches, tags, 
   assert.ok(Buffer.byteLength(truncDiff.patch, "utf8") <= 1200);
 });
 
-test("workspace changes list exact staged states and untracked files without content previews", async () => {
+test("workspace entries preserve all Git status records while legacy groups stay compatible", async () => {
   const repo = makeTempDir("workspace-changes-");
   gitSync(repo, ["init", "-b", "main"]);
   const initialFiles = {
@@ -400,6 +400,7 @@ test("workspace changes list exact staged states and untracked files without con
   gitSync(repo, ["add", "modify.txt"]);
   gitSync(repo, ["rm", "delete.txt"]);
   gitSync(repo, ["mv", "rename-old.txt", "rename-new.txt"]);
+  writeFileSync(join(repo, "rename-new.txt"), "unstaged rename edit\n");
 
   writeFileSync(join(repo, "both.txt"), "staged version\n");
   gitSync(repo, ["add", "both.txt"]);
@@ -454,6 +455,40 @@ test("workspace changes list exact staged states and untracked files without con
   assert.equal(stagedByPath.get("vendor/sub")?.status, "A");
   if (process.platform !== "win32") assert.equal(stagedByPath.get("type.txt")?.status, "T");
 
+  assert.equal(changes.entries.totalFiles, changes.entries.files.length);
+  const entriesByKey = new Map(changes.entries.files.map((file) => [`${file.xy}:${file.path}`, file]));
+  assert.deepEqual(entriesByKey.get("AM:am-new.txt"), {
+    xy: "AM",
+    path: "am-new.txt",
+    oldPath: null,
+    kind: "file",
+  });
+  assert.deepEqual(entriesByKey.get("MM:both.txt"), {
+    xy: "MM",
+    path: "both.txt",
+    oldPath: null,
+    kind: "file",
+  });
+  assert.deepEqual(entriesByKey.get("RM:rename-new.txt"), {
+    xy: "RM",
+    path: "rename-new.txt",
+    oldPath: "rename-old.txt",
+    kind: "file",
+  });
+  assert.deepEqual(entriesByKey.get(" A:ita.txt"), {
+    xy: " A",
+    path: "ita.txt",
+    oldPath: null,
+    kind: "file",
+  });
+  assert.deepEqual(entriesByKey.get(" M:unstaged.txt"), {
+    xy: " M",
+    path: "unstaged.txt",
+    oldPath: null,
+    kind: "file",
+  });
+  assert.ok(changes.entries.files.every((file) => file.xy !== "!!"));
+
   const untrackedPaths = changes.untracked.files.map((file) => file.path);
   assert.ok(untrackedPaths.includes("untracked.txt"));
   assert.ok(untrackedPaths.includes("nested/dir/中文.txt"));
@@ -470,7 +505,7 @@ test("workspace changes list exact staged states and untracked files without con
   assert.ok(!untrackedPaths.includes("nested-repo/inner.txt"));
 });
 
-test("workspace changes omit active conflicts and include resolved staged files", async () => {
+test("workspace entries retain active conflicts, resolved states, and clean snapshots", async () => {
   const repo = makeTempDir("workspace-conflict-");
   gitSync(repo, ["init", "-b", "main"]);
   writeFileSync(join(repo, "conflict.txt"), "base\n");
@@ -488,14 +523,32 @@ test("workspace changes omit active conflicts and include resolved staged files"
   const conflicted = await getWorkspaceChanges(repo);
   assert.equal(conflicted.staged.files.some((file) => file.path === "conflict.txt"), false);
   assert.equal(conflicted.untracked.files.some((file) => file.path === "conflict.txt"), false);
+  assert.deepEqual(conflicted.entries.files, [{
+    xy: "UU",
+    path: "conflict.txt",
+    oldPath: null,
+    kind: "file",
+  }]);
 
   writeFileSync(join(repo, "conflict.txt"), "resolved\n");
   gitSync(repo, ["add", "conflict.txt"]);
   const resolved = await getWorkspaceChanges(repo);
   assert.deepEqual(resolved.staged.files, [{ status: "M", path: "conflict.txt", oldPath: null }]);
+  assert.deepEqual(resolved.entries.files, [{
+    xy: "M ",
+    path: "conflict.txt",
+    oldPath: null,
+    kind: "file",
+  }]);
+
+  gitSync(repo, ["commit", "-m", "resolved"]);
+  const clean = await getWorkspaceChanges(repo);
+  assert.deepEqual(clean.entries, { files: [], totalFiles: 0, truncated: false });
+  assert.deepEqual(clean.staged.files, []);
+  assert.deepEqual(clean.untracked.files, []);
 });
 
-test("workspace changes cap each group independently at 500 entries", async () => {
+test("workspace entries cap the flat list globally while legacy groups retain their caps", async () => {
   const repo = makeTempDir("workspace-cap-");
   gitSync(repo, ["init", "-b", "main"]);
   for (let i = 0; i < 501; i += 1) {
@@ -507,12 +560,31 @@ test("workspace changes cap each group independently at 500 entries", async () =
   }
 
   const changes = await getWorkspaceChanges(repo);
+  assert.equal(changes.entries.files.length, 500);
+  assert.equal(changes.entries.totalFiles, 1002);
+  assert.equal(changes.entries.truncated, true);
   assert.equal(changes.staged.files.length, 500);
   assert.equal(changes.staged.totalFiles, 501);
   assert.equal(changes.staged.truncated, true);
   assert.equal(changes.untracked.files.length, 500);
   assert.equal(changes.untracked.totalFiles, 501);
   assert.equal(changes.untracked.truncated, true);
+});
+
+test("workspace entries keep distinct records even when paths repeat", async () => {
+  const repo = makeTempDir("workspace-duplicate-path-");
+  gitSync(repo, ["init", "-b", "main"]);
+  writeFileSync(join(repo, "same.txt"), "base\n");
+  gitSync(repo, ["add", "."]);
+  gitSync(repo, ["commit", "-m", "initial"]);
+  gitSync(repo, ["rm", "same.txt"]);
+  writeFileSync(join(repo, "same.txt"), "new untracked\n");
+
+  const changes = await getWorkspaceChanges(repo);
+  const samePathEntries = changes.entries.files.filter((file) => file.path === "same.txt");
+  assert.equal(samePathEntries.length, 2);
+  assert.deepEqual(new Set(samePathEntries.map((file) => file.xy)), new Set(["D ", "??"]));
+  assert.equal(changes.entries.totalFiles, 2);
 });
 
 test("buildGitEnv preserves Windows runtime vars, scrubs secrets/overrides, and isolates git flags", () => {
