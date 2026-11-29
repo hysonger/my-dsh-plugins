@@ -503,7 +503,19 @@ test("ready-state client flow covers commits, workspace changes, structured erro
     },
   };
 
+  const keydownListeners = new Set();
+  const fakeDocument = {
+    head: null,
+    addEventListener(type, fn) {
+      if (type === "keydown") keydownListeners.add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (type === "keydown") keydownListeners.delete(fn);
+    },
+  };
+
   const sandbox = {
+    document: fakeDocument,
     window: {
       __ModuleLoader__: { load(entry) { loadedEntry = entry; } },
       addEventListener() {},
@@ -638,7 +650,93 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   assert.match(changesText, /notes\/中文\.txt/);
   assert.match(changesText, /nested-repo\//);
   assert.match(changesText, /Directory/);
-  assert.match(changesText, /Unstaged edits, intent-to-add and conflicted files are not listed/);
+  const changesPane = collectNodes(tree, (n) => n.props?.className === "dsh-gl-changes-pane")[0];
+  assert.ok(changesPane);
+  assert.doesNotMatch(collectTreeText(changesPane), /Unstaged edits, intent-to-add and conflicted files are not listed/);
+  const viewSwitch = collectNodes(tree, (n) => n.props?.className === "dsh-gl-view-switch")[0];
+  const activeChangesViewButton = collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "changes")[0];
+  const historyViewButton = collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "history")[0];
+  const changeInfo = collectNodes(activeChangesViewButton, (n) => n.props?.className === "dsh-gl-change-info")[0];
+  const scopeIcons = collectNodes(activeChangesViewButton, (n) => n.props?.className === "dsh-gl-change-scope");
+  assert.equal(scopeIcons.length, 1);
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-scope").length, 1);
+  assert.equal(collectNodes(historyViewButton, (n) => n.props?.className === "dsh-gl-change-scope").length, 0);
+  assert.equal(scopeIcons[0].props["aria-hidden"], "true");
+  assert.equal(scopeIcons[0].props.title, undefined);
+  assert.equal(scopeIcons[0].props.tabIndex, undefined);
+  assert.equal(activeChangesViewButton.props["aria-label"], dicts.gitLog.en["view.changes"]);
+  const tooltipId = activeChangesViewButton.props["aria-describedby"];
+  assert.ok(tooltipId);
+  assert.equal(collectNodes(activeChangesViewButton, (n) => n.props?.role === "tooltip").length, 0);
+  const tooltips = collectNodes(viewSwitch, (n) => n.props?.role === "tooltip");
+  assert.equal(tooltips.length, 1);
+  assert.equal(tooltips[0].props.id, tooltipId);
+  assert.equal(collectTreeText(tooltips[0]), dicts.gitLog.en["changes.scopeNote"]);
+  assert.equal(tooltips[0].props.className, "dsh-gl-change-tooltip");
+
+  const currentTooltip = () => collectNodes(tree, (n) => n.props?.role === "tooltip")[0];
+  const currentChangesButton = () => collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "changes")[0];
+  const currentChangeInfo = () => collectNodes(tree, (n) => n.props?.className === "dsh-gl-change-info")[0];
+  const currentViewSwitch = () => collectNodes(tree, (n) => n.props?.className === "dsh-gl-view-switch")[0];
+
+  // Hover opens the real tooltip; focus remains an independent reason to keep it open.
+  changeInfo.props.onMouseEnter();
+  tree = renderBody();
+  assert.match(currentTooltip().props.className, /dsh-gl-change-tooltip--visible/);
+  currentChangesButton().props.onFocus();
+  tree = renderBody();
+  currentViewSwitch().props.onMouseLeave();
+  tree = renderBody();
+  assert.match(currentTooltip().props.className, /dsh-gl-change-tooltip--visible/);
+  currentChangesButton().props.onBlur();
+  tree = renderBody();
+  assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
+
+  // Blurring focus must not hide a tooltip still held open by pointer hover.
+  currentChangeInfo().props.onMouseEnter();
+  tree = renderBody();
+  currentChangesButton().props.onFocus();
+  tree = renderBody();
+  currentChangesButton().props.onBlur();
+  tree = renderBody();
+  assert.match(currentTooltip().props.className, /dsh-gl-change-tooltip--visible/);
+
+  // Escape works for pointer-only display and removes the temporary document listener.
+  reactMock.flushEffects();
+  assert.equal(keydownListeners.size, 1);
+  let escapeStopped = false;
+  let escapeDefaultPrevented = false;
+  for (const listener of [...keydownListeners]) {
+    listener({
+      key: "Escape",
+      preventDefault() { escapeDefaultPrevented = true; },
+      stopPropagation() { escapeStopped = true; },
+    });
+  }
+  assert.equal(escapeStopped, true);
+  assert.equal(escapeDefaultPrevented, true);
+  tree = renderBody();
+  reactMock.flushEffects();
+  assert.equal(keydownListeners.size, 0);
+  assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
+  currentViewSwitch().props.onMouseLeave();
+  tree = renderBody();
+  assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
+
+  // A new focus cycle reopens it; hidden Escape is not consumed by the button.
+  currentChangesButton().props.onFocus();
+  tree = renderBody();
+  assert.match(currentTooltip().props.className, /dsh-gl-change-tooltip--visible/);
+  currentChangesButton().props.onBlur();
+  tree = renderBody();
+  reactMock.flushEffects();
+  assert.equal(keydownListeners.size, 0);
+  let hiddenEscapeStopped = false;
+  currentChangesButton().props.onKeyDown({
+    key: "Escape",
+    stopPropagation() { hiddenEscapeStopped = true; },
+  });
+  assert.equal(hiddenEscapeStopped, false);
   assert.equal(tree.props["data-git-log-active-view"], "changes");
   assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-file-btn").length, 0);
   assert.equal(openedResources.length, 1, "status rows must not open workspace resources");
@@ -729,14 +827,21 @@ test("ready-state client flow covers commits, workspace changes, structured erro
   )[0];
   refreshChangesButton.props.onClick();
   assert.equal(changeRequests.length, 3);
+  currentChangeInfo().props.onMouseEnter();
+  tree = renderBody();
+  reactMock.flushEffects();
+  assert.equal(keydownListeners.size, 1);
   currentVisible = false;
   tree = renderBody();
   reactMock.flushEffects();
   assert.equal(changeRequests[2].signal.aborted, true);
+  assert.equal(keydownListeners.size, 0);
+  assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
   currentVisible = true;
   tree = renderBody();
   reactMock.flushEffects();
   assert.equal(changeRequests.length, 4);
+  assert.equal(currentTooltip().props.className, "dsh-gl-change-tooltip");
   assert.doesNotMatch(collectTreeText(tree), /src\/newer\.js/);
   changeRequests[3].resolve({
     ...newerChanges,

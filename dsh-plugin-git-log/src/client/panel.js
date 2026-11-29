@@ -28,6 +28,7 @@ const SHORTCUT_ID = "workspace.gitLog";
 const PAGE_SIZE = 50;
 const AUTO_REFRESH_MIN_GAP_MS = 4000;
 const WIDE_LAYOUT_MIN_PX = 720;
+let nextChangesTooltipId = 0;
 
 const GRAPH_PALETTE = [
   "#38bdf8",
@@ -451,6 +452,25 @@ function SearchIcon({ size = 14 }) {
   );
 }
 
+function InfoIcon({ size = 14 }) {
+  return h(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 16 16",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.5,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+    },
+    h("circle", { cx: 8, cy: 8, r: 6.25 }),
+    h("path", { d: "M8 7.25v4M8 4.75h.01" }),
+  );
+}
+
 function CloseIcon({ size = 14 }) {
   return h(
     "svg",
@@ -763,6 +783,11 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     const cwd = useSessions((sessions) => sessions.byId[sessionId]?.cwd);
 
     const rootRef = useRef(null);
+    const changesTooltipIdRef = useRef(null);
+    if (changesTooltipIdRef.current === null) {
+      nextChangesTooltipId += 1;
+      changesTooltipIdRef.current = `dsh-gl-change-tooltip-${nextChangesTooltipId}`;
+    }
     const listPaneRef = useRef(null);
     const searchInputRef = useRef(null);
     const overviewAbortRef = useRef(null);
@@ -777,6 +802,9 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
 
     const contextKey = JSON.stringify([sessionId, cwd ?? ""]);
     const [activeView, setActiveView] = useState("history");
+    const [changesTooltipHover, setChangesTooltipHover] = useState(false);
+    const [changesTooltipFocus, setChangesTooltipFocus] = useState(false);
+    const [changesTooltipDismissed, setChangesTooltipDismissed] = useState(false);
     const activeViewRef = useRef(activeView);
     activeViewRef.current = activeView;
     const visibleRef = useRef(Boolean(tab.visible));
@@ -786,6 +814,11 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
 
     const [paneWidth, setPaneWidth] = useState(400);
     const [overviewState, setOverviewState] = useState({ loading: false, data: null, error: null });
+    const repoState = overviewState.data?.state;
+    const changesTooltipVisible = Boolean(tab.visible)
+      && repoState === "ready"
+      && !changesTooltipDismissed
+      && (changesTooltipHover || changesTooltipFocus);
     const [changesState, setChangesState] = useState(() => createEmptyChangesState(contextKey));
     const [selectedRef, setSelectedRef] = useState(HEAD_REF);
     const [searchOpen, setSearchOpen] = useState(false);
@@ -1071,7 +1104,6 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     }, [cwd, sessionId, contextKey, loadOverview]);
 
     // Fetch commits whenever overview becomes ready or filter changes.
-    const repoState = overviewState.data?.state;
     const repoRoot = overviewState.data?.repoRoot;
     useEffect(() => {
       if (activeView !== "history" || !cwd || repoState !== "ready") return;
@@ -1162,8 +1194,35 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       changesGenerationRef.current += 1;
       changesAbortRef.current?.abort();
       setChangesState(createEmptyChangesState(contextKeyRef.current));
+      setChangesTooltipHover(false);
+      setChangesTooltipFocus(false);
+      setChangesTooltipDismissed(false);
       setActiveView(nextView);
     }, []);
+
+    useEffect(() => {
+      if (
+        !changesTooltipVisible
+        || typeof document === "undefined"
+        || typeof document.addEventListener !== "function"
+        || typeof document.removeEventListener !== "function"
+      ) return;
+      const handleEscape = (event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        setChangesTooltipDismissed(true);
+      };
+      document.addEventListener("keydown", handleEscape, true);
+      return () => document.removeEventListener("keydown", handleEscape, true);
+    }, [changesTooltipVisible]);
+
+    useEffect(() => {
+      if (tab.visible && repoState === "ready") return;
+      setChangesTooltipHover(false);
+      setChangesTooltipFocus(false);
+      setChangesTooltipDismissed(false);
+    }, [tab.visible, repoState]);
 
     useEffect(
       () => tab.actions.bindCommands({ refresh: () => { void refreshCurrentView(); } }),
@@ -1422,19 +1481,67 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
 
     const viewSwitchEl = h(
       "div",
-      { className: "dsh-gl-view-switch", role: "group", "aria-label": t("view.switchLabel") },
+      {
+        className: "dsh-gl-view-switch",
+        role: "group",
+        "aria-label": t("view.switchLabel"),
+        onMouseLeave: () => setChangesTooltipHover(false),
+      },
       ...["history", "changes"].map((view) => h(
         "button",
         {
           key: view,
           type: "button",
           className: `dsh-gl-view-btn${activeView === view ? " dsh-gl-view-btn--active" : ""}`,
+          "aria-label": t(`view.${view}`),
+          "aria-describedby": view === "changes" ? changesTooltipIdRef.current : undefined,
           "aria-pressed": activeView === view ? "true" : "false",
           "data-git-log-view": view,
           onClick: () => switchView(view),
+          onMouseEnter: view === "history" ? () => setChangesTooltipHover(false) : undefined,
+          onFocus: view === "changes"
+            ? () => {
+              setChangesTooltipDismissed(false);
+              setChangesTooltipFocus(true);
+            }
+            : undefined,
+          onBlur: view === "changes" ? () => setChangesTooltipFocus(false) : undefined,
+          onKeyDown: view === "changes"
+            ? (event) => {
+              if (event.key !== "Escape" || !changesTooltipVisible) return;
+              event.stopPropagation();
+              setChangesTooltipDismissed(true);
+            }
+            : undefined,
         },
-        t(`view.${view}`),
+        h("span", { className: "dsh-gl-view-btn-label" }, t(`view.${view}`)),
+        view === "changes"
+          ? h(
+            "span",
+            {
+              className: "dsh-gl-change-info",
+              onMouseEnter: () => {
+                setChangesTooltipDismissed(false);
+                setChangesTooltipHover(true);
+              },
+            },
+            h(
+              "span",
+              { className: "dsh-gl-change-scope", "aria-hidden": "true" },
+              h(InfoIcon, { size: 13 }),
+            ),
+          )
+          : null,
       )),
+      h(
+        "span",
+        {
+          className: `dsh-gl-change-tooltip${changesTooltipVisible ? " dsh-gl-change-tooltip--visible" : ""}`,
+          id: changesTooltipIdRef.current,
+          role: "tooltip",
+        },
+        t("changes.scopeNote"),
+      ),
     );
 
     const controlsEl = h(
@@ -1908,7 +2015,6 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     const changesPaneEl = h(
       "div",
       { className: "dsh-gl-changes-pane" },
-      h("div", { className: "dsh-gl-change-scope" }, t("changes.scopeNote")),
       currentChangesState.loading
         ? h("div", { className: "dsh-gl-change-loading", role: "status" }, t("changes.loading"))
         : changesErrorText || changesUnavailableText
