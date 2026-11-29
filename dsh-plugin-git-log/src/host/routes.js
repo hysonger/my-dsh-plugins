@@ -15,6 +15,7 @@
 import { URL } from "node:url";
 
 import {
+  CHANGES_PATH,
   COMMITS_PATH,
   COMMIT_PATH,
   DEFAULT_COMMAND_TIMEOUT_MS,
@@ -27,7 +28,7 @@ import {
   REQUEST_HEADER_VALUE,
   OVERVIEW_PATH,
 } from "../shared/protocol.js";
-import { getCommitDetail, getCommits, getFileDiff, getOverview } from "./git.js";
+import { getCommitDetail, getCommits, getFileDiff, getOverview, getWorkspaceChanges } from "./git.js";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -271,6 +272,11 @@ export function registerRoutes(webServer, options) {
     registerQueryRoute(OVERVIEW_PATH, async (params) => {
       const cwd = await resolveCwd(params, options);
       return getOverview(cwd, { timeoutMs: getTimeout() });
+    }),
+
+    registerQueryRoute(CHANGES_PATH, async (params) => {
+      const cwd = await resolveCwd(params, options);
+      return getWorkspaceChanges(cwd, { timeoutMs: getTimeout() });
     }),
 
     registerQueryRoute(COMMITS_PATH, async (params, req, res) => {

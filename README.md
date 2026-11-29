@@ -14,7 +14,7 @@ A collection of self-authored plugins for [DeepSeek Harness (DSH)](https://githu
 | [dsh-plugin-mermaid](dsh-plugin-mermaid/README.md) | 0.2.0 | Mermaid diagram rendering with zoom, pan, and a large preview |
 | [dsh-plugin-sleep-control](dsh-plugin-sleep-control/README.md) | 0.2.0 | Prevent sleep during active sessions on macOS and Windows; macOS-only persistent sleep disable with administrator authorization |
 | [dsh-plugin-opencode-go-session](dsh-plugin-opencode-go-session/README.md) | 0.1.1 | Repair explicit-protocol OpenCode Go session headers; includes a guarded one-time protocol migration and upstream retirement notes |
-| [dsh-plugin-git-log](dsh-plugin-git-log/README.md) | 0.1.0 | Right-sidebar Git commit log tab bound to the active workspace, with commit graph, branch/ref/search filters, and file diff preview |
+| [dsh-plugin-git-log](dsh-plugin-git-log/README.md) | 0.1.0 | Right-sidebar Git log bound to the active workspace, with commit graph, branch/ref/search filters, file diffs, and read-only staged/untracked file status |
 | [dsh-plugin-subagent-model](dsh-plugin-subagent-model/README.md) | 0.1.0 | Read-only model indicator and details popover inside the composer bar for continuable subagent sessions |
 
 ## Third-party plugins (audited, not bundled)

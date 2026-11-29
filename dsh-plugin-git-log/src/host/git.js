@@ -399,7 +399,58 @@ async function listRemotes(repoRoot, options) {
 }
 
 /**
- * Parse git status porcelain v1 NUL-delimited summary counts.
+ * @typedef {Object} StatusEntry
+ * @property {string} indexStatus
+ * @property {string} workTreeStatus
+ * @property {string} path
+ * @property {string | null} oldPath
+ * @property {boolean} conflicted
+ * @property {boolean} untracked
+ */
+
+/**
+ * Iterate git status porcelain v1 NUL-delimited records without allocating a
+ * full token/entry array. With `-z`, rename/copy records are
+ * `XY newPath\0oldPath\0`; without `-z` the display order is reversed.
+ *
+ * @param {string} raw
+ * @returns {Generator<StatusEntry, void>}
+ */
+export function* iterateStatusEntries(raw) {
+  if (!raw) return;
+
+  let offset = 0;
+  while (offset < raw.length) {
+    let end = raw.indexOf("\0", offset);
+    const record = end === -1 ? raw.slice(offset) : raw.slice(offset, end);
+    offset = end === -1 ? raw.length : end + 1;
+    if (!record || record.length < 3) continue;
+
+    const indexStatus = record[0];
+    const workTreeStatus = record[1];
+    const path = record.slice(3);
+    if (!path) continue;
+
+    let oldPath = null;
+    if (indexStatus === "R" || indexStatus === "C" || workTreeStatus === "R" || workTreeStatus === "C") {
+      if (offset < raw.length) {
+        end = raw.indexOf("\0", offset);
+        oldPath = (end === -1 ? raw.slice(offset) : raw.slice(offset, end)) || null;
+        offset = end === -1 ? raw.length : end + 1;
+      }
+    }
+
+    const untracked = indexStatus === "?" && workTreeStatus === "?";
+    const conflicted = indexStatus === "U"
+      || workTreeStatus === "U"
+      || (indexStatus === "A" && workTreeStatus === "A")
+      || (indexStatus === "D" && workTreeStatus === "D");
+    yield { indexStatus, workTreeStatus, path, oldPath, conflicted, untracked };
+  }
+}
+
+/**
+ * Parse git status porcelain v1 NUL-delimited summary counts in one pass.
  *
  * @param {string} raw
  * @returns {{ dirty: boolean, staged: number, modified: number, untracked: number, conflicted: number, total: number }}
@@ -411,30 +462,15 @@ export function parseStatusSummary(raw) {
   let conflicted = 0;
   let total = 0;
 
-  if (!raw) {
-    return { dirty: false, staged, modified, untracked, conflicted, total };
-  }
-
-  const tokens = raw.split("\0");
-  for (let i = 0; i < tokens.length; i++) {
-    const entry = tokens[i];
-    if (!entry || entry.length < 3) continue;
-    const x = entry[0];
-    const y = entry[1];
+  for (const entry of iterateStatusEntries(raw)) {
     total += 1;
-
-    if (x === "?" && y === "?") {
+    if (entry.untracked) {
       untracked += 1;
-    } else if (x === "U" || y === "U" || (x === "A" && y === "A") || (x === "D" && y === "D")) {
+    } else if (entry.conflicted) {
       conflicted += 1;
     } else {
-      if (x !== " " && x !== "?") staged += 1;
-      if (y !== " " && y !== "?") modified += 1;
-    }
-
-    // Rename or copy entries emit an extra NUL-terminated destination/source path token.
-    if (x === "R" || x === "C" || y === "R" || y === "C") {
-      i += 1;
+      if (entry.indexStatus !== " " && entry.indexStatus !== "?") staged += 1;
+      if (entry.workTreeStatus !== " " && entry.workTreeStatus !== "?") modified += 1;
     }
   }
 
@@ -605,6 +641,136 @@ export async function getOverview(rawCwd, options = {}) {
     status: parseStatusSummary(statusRes.exitCode === 0 ? statusRes.stdout : ""),
     branches,
     tags,
+  };
+}
+
+/**
+ * Normalize a rejected status subprocess promise, notably the hard output cap.
+ * Exported for deterministic tests of failures that would be flaky to reproduce.
+ *
+ * @param {unknown} err
+ */
+export function normalizeWorkspaceStatusError(err) {
+  if (err instanceof Error && /output exceeded maximum buffer limit/i.test(err.message)) {
+    return Object.assign(new Error("git status output exceeded the metadata limit."), {
+      status: 413,
+      code: "metadata-limit",
+    });
+  }
+  return err;
+}
+
+/**
+ * Validate a completed status subprocess result before parsing any records.
+ * Exported for deterministic tests of failures that would be flaky to reproduce.
+ *
+ * @param {{ timedOut: boolean, enoent: boolean, exitCode: number | null, stderr: string }} result
+ */
+export function validateWorkspaceStatusResult(result) {
+  if (result.timedOut) {
+    throw Object.assign(new Error("git status timed out."), { status: 504, code: "timeout" });
+  }
+  if (result.enoent) {
+    throw Object.assign(new Error("git executable not found."), { status: 500, code: "git-missing" });
+  }
+  if (result.exitCode !== 0) {
+    // Do not expose repository-local stderr through the HTTP API.
+    throw Object.assign(new Error("git status failed."), {
+      status: 500,
+      code: "git-error",
+    });
+  }
+}
+
+/**
+ * List staged and untracked path metadata without returning file contents.
+ *
+ * The detailed view deliberately uses `-uall`, unlike the lightweight overview.
+ * Its primary status command fails explicitly on timeout, overflow, or Git errors
+ * so an unavailable snapshot is never rendered as two empty groups.
+ *
+ * @param {string | undefined} rawCwd
+ * @param {{ timeoutMs?: number }} [options]
+ */
+export async function getWorkspaceChanges(rawCwd, options = {}) {
+  let repo;
+  try {
+    repo = await resolveRepository(rawCwd, options);
+  } catch (err) {
+    if (err?.code === "git-error") {
+      throw Object.assign(new Error("git repository inspection failed."), { status: 500, code: "git-error" });
+    }
+    throw err;
+  }
+  if (repo.state !== "ready") return repo;
+
+  const { repoRoot, repoName, cwd } = repo;
+  let statusRes;
+  try {
+    statusRes = await runGit(
+      repoRoot,
+      [
+        "-c", "core.fsmonitor=false",
+        "-c", "status.renames=true",
+        "-c", "diff.renames=true",
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--ignore-submodules=dirty",
+      ],
+      options,
+    );
+  } catch (err) {
+    throw normalizeWorkspaceStatusError(err);
+  }
+
+  validateWorkspaceStatusResult(statusRes);
+
+  const stagedFiles = [];
+  const untrackedFiles = [];
+  let stagedTotal = 0;
+  let untrackedTotal = 0;
+  for (const entry of iterateStatusEntries(statusRes.stdout)) {
+    if (entry.conflicted) continue;
+    if (entry.untracked) {
+      if (untrackedTotal < MAX_DETAIL_FILES) {
+        untrackedFiles.push({
+          status: "?",
+          path: entry.path,
+          kind: entry.path.endsWith("/") ? "directory" : "file",
+        });
+      }
+      untrackedTotal += 1;
+      continue;
+    }
+    if (entry.indexStatus === " " || entry.indexStatus === "?" || entry.indexStatus === "!") continue;
+    if (stagedTotal < MAX_DETAIL_FILES) {
+      stagedFiles.push({
+        status: entry.indexStatus,
+        path: entry.path,
+        oldPath: entry.oldPath,
+      });
+    }
+    stagedTotal += 1;
+  }
+
+  return {
+    ok: true,
+    state: "ready",
+    cwd,
+    repoRoot,
+    repoName,
+    staged: {
+      files: stagedFiles,
+      totalFiles: stagedTotal,
+      truncated: stagedTotal > stagedFiles.length,
+    },
+    untracked: {
+      files: untrackedFiles,
+      totalFiles: untrackedTotal,
+      truncated: untrackedTotal > untrackedFiles.length,
+    },
   };
 }
 

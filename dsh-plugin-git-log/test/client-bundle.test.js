@@ -7,7 +7,7 @@ import vm from "node:vm";
 
 import { buildBundleText } from "../scripts/build-client.mjs";
 import pluginHost, { Config, apply as applyHost, inject as hostInject } from "../lib/index.js";
-import { COMMITS_PATH, OVERVIEW_PATH } from "../src/shared/protocol.js";
+import { CHANGES_PATH, COMMITS_PATH, OVERVIEW_PATH } from "../src/shared/protocol.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
@@ -63,6 +63,7 @@ test("host Config schema validates defaults and bounds, and apply registers web 
   };
   applyHost(mockCtx, {});
   assert.ok(registeredPaths.includes(OVERVIEW_PATH));
+  assert.ok(registeredPaths.includes(CHANGES_PATH));
   assert.ok(registeredPaths.includes(COMMITS_PATH));
   for (const dispose of cleanups) dispose?.();
 });
@@ -88,11 +89,26 @@ function createMinimalReactMock() {
       if (!(idx in hookValues)) hookValues[idx] = { current: init };
       return hookValues[idx];
     },
-    useCallback(fn) {
+    useCallback(fn, deps) {
+      const idx = cursor++;
+      const prev = hookValues[idx];
+      const unchanged = prev && deps && prev.deps
+        && deps.length === prev.deps.length
+        && deps.every((dep, i) => dep === prev.deps[i]);
+      if (unchanged) return prev.value;
+      hookValues[idx] = { deps: deps ?? [], value: fn };
       return fn;
     },
-    useMemo(fn) {
-      return fn();
+    useMemo(fn, deps) {
+      const idx = cursor++;
+      const prev = hookValues[idx];
+      const unchanged = prev && deps && prev.deps
+        && deps.length === prev.deps.length
+        && deps.every((dep, i) => dep === prev.deps[i]);
+      if (unchanged) return prev.value;
+      const value = fn();
+      hookValues[idx] = { deps: deps ?? [], value };
+      return value;
     },
     useEffect(fn, deps) {
       const idx = cursor++;
@@ -139,6 +155,20 @@ function collectTreeText(node) {
     return collectTreeText(node.type(node.props ?? {}));
   }
   return collectTreeText(node.props?.children);
+}
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function jsonResponse(data) {
+  return { ok: true, status: 200, async json() { return data; } };
 }
 
 test("client bundle obeys DSH __ModuleLoader__ contract, registers sidebar tab & shortcut, and renders states cleanly", () => {
@@ -376,12 +406,16 @@ test("client bundle obeys DSH __ModuleLoader__ contract, registers sidebar tab &
   assert.equal(appendedStyles.length, 0);
 });
 
-test("ready-state client flow fetches overview, commits, commit detail, and inline file diff", async () => {
+test("ready-state client flow covers commits, workspace changes, structured errors, and stale-request isolation", async () => {
   const bundleCode = read("lib/client.js");
   const reactMock = createMinimalReactMock();
   let loadedEntry = null;
   const fetchCalls = [];
   const openedResources = [];
+  const changeRequests = [];
+  let currentCwd = "/repo/demo";
+  let currentVisible = true;
+  let changesResponder = null;
 
   const sampleOverview = {
     ok: true,
@@ -451,6 +485,23 @@ test("ready-state client flow fetches overview, commits, commit detail, and inli
       { type: "add", oldLine: null, newLine: 2, text: "newLine();" },
     ],
   };
+  const sampleChanges = {
+    ok: true,
+    state: "ready",
+    staged: {
+      files: [{ status: "R", path: "src/new-name.js", oldPath: "src/old-name.js" }],
+      totalFiles: 1,
+      truncated: false,
+    },
+    untracked: {
+      files: [
+        { status: "?", path: "notes/中文.txt", kind: "file" },
+        { status: "?", path: "nested-repo/", kind: "directory" },
+      ],
+      totalFiles: 2,
+      truncated: false,
+    },
+  };
 
   const sandbox = {
     window: {
@@ -458,16 +509,21 @@ test("ready-state client flow fetches overview, commits, commit detail, and inli
       addEventListener() {},
       removeEventListener() {},
     },
-    fetch: async (url, init) => {
+    fetch: (url, init) => {
       fetchCalls.push({ url, headers: init?.headers });
+      if (url.startsWith(CHANGES_PATH)) {
+        return changesResponder
+          ? changesResponder(url, init)
+          : Promise.resolve(jsonResponse(sampleChanges));
+      }
       const data = url.startsWith("/git-log/api/overview")
-        ? sampleOverview
+        ? { ...sampleOverview, cwd: currentCwd, repoRoot: currentCwd }
         : url.startsWith("/git-log/api/commits")
           ? sampleCommits
           : url.startsWith("/git-log/api/commit?")
             ? sampleDetail
             : sampleDiff;
-      return { ok: true, status: 200, async json() { return data; } };
+      return Promise.resolve(jsonResponse(data));
     },
     URLSearchParams,
     Date,
@@ -506,7 +562,7 @@ test("ready-state client flow fetches overview, commits, commit detail, and inli
         tab: {
           id: "tab-git",
           title: "Git Log",
-          visible: true,
+          visible: currentVisible,
           actions: {
             bindCommands: () => () => {},
             openResource: (addr, opt) => openedResources.push({ addr, opt }),
@@ -514,7 +570,7 @@ test("ready-state client flow fetches overview, commits, commit detail, and inli
         },
         panel: { id: "pane-1", isFloating: false },
       }),
-      useSessions: (sel) => sel({ byId: { "sess-1": { cwd: "/repo/demo" } } }),
+      useSessions: (sel) => sel({ byId: { "sess-1": { cwd: currentCwd } } }),
       t: (k) => dicts.gitLog.en[k] ?? k,
     });
   };
@@ -567,4 +623,185 @@ test("ready-state client flow fetches overview, commits, commit detail, and inli
   await new Promise((r) => setTimeout(r, 10));
   tree = renderBody();
   assert.match(collectTreeText(tree), /newLine\(\);/);
+
+  // Switch to the read-only staged/untracked list.
+  const changesViewButton = collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "changes")[0];
+  assert.ok(changesViewButton);
+  changesViewButton.props.onClick();
+  tree = renderBody();
+  reactMock.flushEffects();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  const changesText = collectTreeText(tree);
+  assert.match(changesText, /Staged \(1\)/);
+  assert.match(changesText, /src\/old-name\.js → src\/new-name\.js/);
+  assert.match(changesText, /notes\/中文\.txt/);
+  assert.match(changesText, /nested-repo\//);
+  assert.match(changesText, /Directory/);
+  assert.match(changesText, /Unstaged edits, intent-to-add and conflicted files are not listed/);
+  assert.equal(tree.props["data-git-log-active-view"], "changes");
+  assert.equal(collectNodes(tree, (n) => n.props?.className === "dsh-gl-file-btn").length, 0);
+  assert.equal(openedResources.length, 1, "status rows must not open workspace resources");
+
+  // Structured errors are localized and never masquerade as empty groups.
+  changesResponder = () => Promise.resolve({
+    ok: false,
+    status: 413,
+    async json() {
+      return { ok: false, error: { code: "metadata-limit", message: "too much status" } };
+    },
+  });
+  let refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Git status exceeded the metadata limit/);
+  assert.doesNotMatch(collectTreeText(tree), /No staged changes\./);
+
+  changesResponder = () => Promise.resolve({
+    ok: false,
+    status: 500,
+    async json() {
+      return { ok: false, error: { code: "git-error", message: "repository secret stderr" } };
+    },
+  });
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /Failed to read Git status\. Try again\./);
+  assert.doesNotMatch(collectTreeText(tree), /repository secret stderr/);
+
+  changesResponder = null;
+  const retryButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.className === "dsh-gl-btn",
+  ).find((n) => collectTreeText(n) === "Retry");
+  retryButton.props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/new-name\.js/);
+
+  // Same-view refresh ABA: request 2 wins even when request 1 resolves last.
+  changesResponder = (url, init) => {
+    const request = createDeferred();
+    changeRequests.push({ ...request, url, signal: init?.signal });
+    return request.promise.then(jsonResponse);
+  };
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  refreshChangesButton.props.onClick();
+  assert.equal(changeRequests.length, 2);
+  assert.equal(changeRequests[0].signal.aborted, true);
+
+  const newerChanges = {
+    ...sampleChanges,
+    staged: { files: [{ status: "M", path: "src/newer.js", oldPath: null }], totalFiles: 1, truncated: false },
+    untracked: { files: [], totalFiles: 0, truncated: false },
+  };
+  changeRequests[1].resolve(newerChanges);
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/newer\.js/);
+
+  changeRequests[0].resolve({
+    ...sampleChanges,
+    staged: { files: [{ status: "M", path: "src/stale.js", oldPath: null }], totalFiles: 1, truncated: false },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/newer\.js/);
+  assert.doesNotMatch(collectTreeText(tree), /src\/stale\.js/);
+
+  // Hide while request 3 is genuinely in flight; request 4 replaces it on revisible.
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  assert.equal(changeRequests.length, 3);
+  currentVisible = false;
+  tree = renderBody();
+  reactMock.flushEffects();
+  assert.equal(changeRequests[2].signal.aborted, true);
+  currentVisible = true;
+  tree = renderBody();
+  reactMock.flushEffects();
+  assert.equal(changeRequests.length, 4);
+  assert.doesNotMatch(collectTreeText(tree), /src\/newer\.js/);
+  changeRequests[3].resolve({
+    ...newerChanges,
+    staged: { files: [{ status: "M", path: "src/visible.js", oldPath: null }], totalFiles: 1, truncated: false },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/visible\.js/);
+  changeRequests[2].resolve({
+    ...newerChanges,
+    staged: { files: [{ status: "M", path: "src/hidden-stale.js", oldPath: null }], totalFiles: 1, truncated: false },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/visible\.js/);
+  assert.doesNotMatch(collectTreeText(tree), /src\/hidden-stale\.js/);
+
+  // Stable old data disappears on the first cwd render, with no new-cwd /changes fetch.
+  currentCwd = "/repo/stable-switch";
+  tree = renderBody();
+  assert.doesNotMatch(collectTreeText(tree), /src\/visible\.js/);
+  reactMock.flushEffects();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  reactMock.flushEffects();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(tree.props["data-git-log-active-view"], "history");
+  assert.equal(changeRequests.length, 4, "cwd reset must not start a stale-view status query");
+
+  // Enter changes in the new workspace, then leave again with request 6 in flight.
+  const reenterChangesButton = collectNodes(tree, (n) => n.props?.["data-git-log-view"] === "changes")[0];
+  reenterChangesButton.props.onClick();
+  tree = renderBody();
+  reactMock.flushEffects();
+  assert.equal(changeRequests.length, 5);
+  changeRequests[4].resolve({
+    ...newerChanges,
+    staged: { files: [{ status: "M", path: "src/before-leave.js", oldPath: null }], totalFiles: 1, truncated: false },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.match(collectTreeText(tree), /src\/before-leave\.js/);
+
+  refreshChangesButton = collectNodes(
+    tree,
+    (n) => n.type === "button" && n.props?.title === dicts.gitLog.en["header.refreshChanges"],
+  )[0];
+  refreshChangesButton.props.onClick();
+  assert.equal(changeRequests.length, 6);
+  currentCwd = "/repo/final-workspace";
+  tree = renderBody();
+  reactMock.flushEffects();
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  reactMock.flushEffects();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(tree.props["data-git-log-active-view"], "history");
+  assert.equal(changeRequests.length, 6, "no extra query may escape the cwd/view preflight");
+
+  changeRequests[5].resolve({
+    ...newerChanges,
+    staged: { files: [{ status: "M", path: "src/old-workspace.js", oldPath: null }], totalFiles: 1, truncated: false },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  tree = renderBody();
+  assert.doesNotMatch(collectTreeText(tree), /src\/old-workspace\.js/);
+  assert.equal(tree.props["data-git-log-active-view"], "history");
 });

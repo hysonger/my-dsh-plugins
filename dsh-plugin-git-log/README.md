@@ -2,7 +2,7 @@
 
 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 右侧边栏 Git 提交日志插件。
 
-打开任意关联了本地工作区目录的会话后，可在右侧边栏中直接查看当前仓库的分支状态、提交图谱、提交详情与按文件展开的 Diff 预览，无需切回外部终端。
+打开任意关联了本地工作区目录的会话后，可在右侧边栏中直接查看当前仓库的分支状态、提交图谱、提交详情、按文件展开的 Diff 预览，以及暂存区与未追踪文件状态，无需切回外部终端。
 
 ## 功能特性
 
@@ -17,6 +17,12 @@
   - 支持筛选当前分支 `HEAD`、全部分支与标签（`--all`）、单个本地分支、远程分支或标签；
   - 支持搜索过滤，并可切换范围：**全部**（说明 + 作者 + 哈希前缀 + Ref）、**提交说明**、**作者**、**文件路径**；
   - 支持分页加载历史提交，窗口重新聚焦时自动轻量刷新。
+- **暂存与未追踪状态清单**：
+  - 通过标签页内「提交历史 / 暂存与未追踪」切换视图，不新增顶层标签页；
+  - 「已暂存」按 index 的 `X` 状态显示 `A`/`M`/`D`/`R`/`C`/`T`，重命名与复制显示「旧路径 → 新路径」；
+  - 「未追踪」按文件展开显示并遵守 Git ignore 规则；嵌套 Git 仓库等仍被 Git 折叠的条目显示为目录；
+  - 每组最多展示 500 条并注明实际总数；Git 超时、状态输出过大或其他错误会明确提示，不会伪装成空清单；
+  - 这是纯只读状态清单：未暂存修改、intent-to-add 与冲突文件不在此列出；该视图不直接打开工作树文件，也不返回文件正文或 Diff。
 - **提交图谱与详情预览**：
   - 每条提交显示 SVG 拓扑分支图谱、引用徽章（`HEAD` / 分支 / 远程 / 标签）、短哈希、作者与相对时间；
   - 支持键盘 `ArrowUp` / `ArrowDown` 浏览提交、`Escape` 关闭详情面板；
@@ -54,6 +60,7 @@ dsh plugin --profile desktop remove dsh-plugin-git-log
    - 在右侧边栏 **工作区文件** 顶部工具栏点击 Git 分支图标；
    - 按快捷键 `Ctrl+Shift+G`（Linux Web 默认留空，可在快捷键设置中自行绑定 `Ctrl+Shift+,`）。
 3. 在列表中选择任意提交查看详情，点击变更文件名即可展开/折叠该文件的 Diff。
+4. 切换到「暂存与未追踪」可查看当前 index 变更文件和未追踪文件；点击刷新或重新聚焦窗口可更新状态。顶部「未提交变更」汇总沿用轻量的普通 `git status` 计数，详细清单使用 `--untracked-files=all` 并固定 rename 检测，因此两者数量可能不同。
 
 ## 配置项
 
@@ -69,7 +76,8 @@ dsh plugin --profile desktop remove dsh-plugin-git-log
 ## 架构与安全设计
 
 - **只读最小权限**：插件仅提供 `GET`/`HEAD` 只读查询接口，不包含任何修改仓库（checkout/commit/reset 等）或写文件操作。
-- **安全子进程执行**：通过 `spawn('git', ...)` 显式参数数组执行，禁止 shell 拼接；配置 `GIT_CONFIG_COUNT=0`、`GIT_TERMINAL_PROMPT=0`、`GIT_OPTIONAL_LOCKS=0`、`LC_ALL=C`、`--no-ext-diff`；严格校验 commit hash 与 ref 语法并使用 `--` 分隔路径，防止参数注入。
+- **安全子进程执行**：通过 `spawn('git', ...)` 显式参数数组执行，禁止 shell 拼接；配置 `GIT_CONFIG_COUNT=0`、`GIT_TERMINAL_PROMPT=0`、`GIT_OPTIONAL_LOCKS=0`、`LC_ALL=C`、`--no-ext-diff`；严格校验 commit hash 与 ref 语法并使用 `--` 分隔路径，防止参数注入。状态清单禁用 FSMonitor 并固定 rename 策略，但仍信任本机 Git 的其他仓库配置；Git 自身可能为状态比较读取工作树内容。
+- **状态接口最小暴露**：`/git-log/api/changes` 只返回状态码与仓库相对路径，不提供文件级读取参数，不直接打开工作树文件，也不返回正文。该接口仅在进入状态视图时按需执行，不轮询。
 - **本地访问隔离**：默认仅接受回环地址与回环 `Host`，拒绝 `Sec-Fetch-Site: cross-site` 及外部 `Origin`，数据接口校验自定义请求头 `x-dsh-git-log: 1` 与可选 `ctx.connection.requestRejection`，防御 CSRF 与 DNS Rebinding。
 - **零第三方运行时依赖**：宿主机侧仅依赖 Node.js 内置模块与系统 `git`；客户端仅使用 DSH 平台模块表内置的 `react`。
 
@@ -88,3 +96,5 @@ npm run check
 - **提示「宿主环境未检测到 git 命令」**：确认 `git` 已安装且在 DSH 宿主进程的 `PATH` 中可见（如 macOS Homebrew `/opt/homebrew/bin/git`、Xcode Command Line Tools `/usr/bin/git`，或 Windows Git for Windows 的 `cmd\git.exe`）。
 - **右侧边栏未出现「Git 日志」**：确认插件已在目标 profile 启用，且修改 `package.json` 后已完整重启 DSH App；可在设置或终端执行 `dsh plugin --profile desktop list` 排查。
 - **切换分支或外部提交后未立即更新**：点击右上角刷新图标、按刷新快捷键 `Cmd+R` / `Ctrl+R`，或将窗口重新切回前台触发自动刷新。
+- **状态清单提示超时或数据量过大**：仓库存在大量未追踪文件时，详细 `--untracked-files=all` 查询可能超过 10 秒或 16 MiB 元数据上限。可先在外部整理未追踪文件，再点击重试；普通提交历史与顶部状态汇总不受该详细查询影响。
+- **看不到未暂存或冲突文件**：这是当前状态清单的明确范围，它们仍计入顶部未提交变更汇总；插件不提供暂存、取消暂存或冲突解决操作。

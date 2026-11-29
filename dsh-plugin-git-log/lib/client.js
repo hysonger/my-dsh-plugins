@@ -215,6 +215,7 @@ window.__ModuleLoader__.load({
 .dsh-gl-header-btn:focus-visible,
 .dsh-gl-select:focus-visible,
 .dsh-gl-search-scope:focus-visible,
+.dsh-gl-view-btn:focus-visible,
 .dsh-gl-commit-row:focus-visible,
 .dsh-gl-file-btn:focus-visible,
 .dsh-gl-btn:focus-visible,
@@ -231,6 +232,48 @@ window.__ModuleLoader__.load({
 
 .dsh-gl-spinning {
   animation: dsh-gl-spin 0.8s linear infinite;
+}
+
+/* History / workspace-status view switch */
+.dsh-gl-view-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  gap: 3px;
+  margin: 7px 10px 0;
+  padding: 3px;
+  border-radius: var(--dsw-radius-md, 7px);
+  background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.06));
+  box-sizing: border-box;
+}
+
+.dsh-gl-view-btn {
+  min-width: 0;
+  min-height: 25px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 5px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #57606a);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.dsh-gl-view-btn:hover {
+  color: var(--dsw-alias-label-primary, inherit);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+
+.dsh-gl-view-btn--active,
+.dsh-gl-view-btn--active:hover {
+  color: var(--dsw-alias-label-primary, inherit);
+  background: var(--dsw-alias-bg-base, rgba(128, 128, 128, 0.12));
+  box-shadow: 0 1px 2px var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.16));
 }
 
 /* Filter bar: branch selector + search input */
@@ -702,6 +745,16 @@ window.__ModuleLoader__.load({
   background: var(--dsw-alias-state-warn-tertiary, rgba(217, 119, 6, 0.14));
 }
 
+.dsh-gl-file-badge--T {
+  color: var(--dsw-alias-state-business-primary, #2563eb);
+  background: var(--dsw-alias-state-business-tertiary, rgba(37, 99, 235, 0.14));
+}
+
+.dsh-gl-file-badge--untracked {
+  color: var(--dsw-alias-label-secondary, #57606a);
+  background: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.14));
+}
+
 .dsh-gl-file-path {
   flex: 1 1 auto;
   min-width: 0;
@@ -807,6 +860,112 @@ window.__ModuleLoader__.load({
   white-space: pre;
 }
 
+/* Staged and untracked read-only status list */
+.dsh-gl-changes-pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 9px 10px 16px;
+  box-sizing: border-box;
+}
+
+.dsh-gl-change-scope {
+  flex: none;
+  margin: 0 2px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary, #6e7781);
+}
+
+.dsh-gl-change-loading {
+  padding: 22px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary, #57606a);
+}
+
+.dsh-gl-change-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 16px;
+}
+
+.dsh-gl-change-heading {
+  margin: 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary, #57606a);
+}
+
+.dsh-gl-change-note,
+.dsh-gl-change-empty {
+  padding: 7px 9px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.05));
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary, #6e7781);
+}
+
+.dsh-gl-change-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0.5px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.18));
+  border-radius: var(--dsw-radius-md, 6px);
+  overflow: hidden;
+  list-style: none;
+}
+
+.dsh-gl-change-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 31px;
+  padding: 4px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.12));
+  box-sizing: border-box;
+}
+
+.dsh-gl-change-file:last-child {
+  border-bottom: none;
+}
+
+.dsh-gl-change-file[data-change-kind="directory"] {
+  background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.04));
+}
+
+/* Keep the destination readable even when a rename's old path is long. */
+.dsh-gl-change-file .dsh-gl-file-path {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.dsh-gl-change-kind {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.12));
+  color: var(--dsw-alias-label-tertiary, #6e7781);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.dsh-gl-changes-pane .dsh-gl-error-banner {
+  flex: none;
+  margin: 0;
+}
+
 .dsh-gl-empty {
   display: flex;
   flex: 1 1 auto;
@@ -868,6 +1027,7 @@ const PROTOCOL_VERSION = 1;
 const ROUTE_PREFIX = "/git-log";
 const API_PREFIX = "/git-log/api";
 const OVERVIEW_PATH = "/git-log/api/overview";
+const CHANGES_PATH = "/git-log/api/changes";
 const COMMITS_PATH = "/git-log/api/commits";
 const COMMIT_PATH = "/git-log/api/commit";
 const FILE_DIFF_PATH = "/git-log/api/file-diff";
@@ -1159,7 +1319,7 @@ function buildSessionFileAddress(sessionId, filePath) {
  * Free variables provided by `lib/client.js`:
  *   react               the "react" module
  *   GIT_LOG_CSS         embedded verbatim from src/client/styles.css
- *   PROTOCOL_VERSION, OVERVIEW_PATH, COMMITS_PATH, COMMIT_PATH, FILE_DIFF_PATH,
+ *   PROTOCOL_VERSION, OVERVIEW_PATH, CHANGES_PATH, COMMITS_PATH, COMMIT_PATH, FILE_DIFF_PATH,
  *   REQUEST_HEADER, REQUEST_HEADER_VALUE, ALL_REFS_SENTINEL, HEAD_REF,
  *   SEARCH_SCOPES, parseDecorations, computeCommitGraph, parseUnifiedDiff,
  *   buildSessionFileAddress
@@ -1194,7 +1354,7 @@ const LOCALES = {
   zh: {
     "tab.title": "Git 日志",
     "guide.title": "Git 日志",
-    "guide.description": "查看当前工作区仓库的分支、提交图谱、提交详情与文件 Diff。",
+    "guide.description": "查看当前工作区仓库的分支、提交图谱、文件 Diff，以及暂存与未追踪文件状态。",
     "shortcut.label": "打开 Git 日志",
     "shortcut.noSession": "当前没有关联工作区的会话",
     "filesAction.tooltip": "查看 Git 日志",
@@ -1212,7 +1372,23 @@ const LOCALES = {
     "empty.noMatches.title": "未找到匹配的提交",
     "empty.noMatches.sub": "请尝试调整搜索关键词、筛选范围或分支选择。",
     "header.refresh": "刷新 Git 日志",
+    "header.refreshChanges": "刷新暂存与未追踪",
     "header.searchToggle": "显示或隐藏搜索栏",
+    "view.switchLabel": "Git 日志内容",
+    "view.history": "提交历史",
+    "view.changes": "暂存与未追踪",
+    "changes.loading": "正在读取暂存区与未追踪文件…",
+    "changes.scopeNote": "只读状态清单，不显示 Diff 或文件正文；未暂存修改、intent-to-add 与冲突文件不在此列出。",
+    "changes.staged": "已暂存（{count}）",
+    "changes.untracked": "未追踪（{count}）",
+    "changes.stagedEmpty": "暂存区没有变更。",
+    "changes.untrackedEmpty": "没有未追踪文件。",
+    "changes.groupTruncated": "仅显示前 {shown} 项，共 {total} 项。",
+    "changes.directory": "目录",
+    "changes.error.timeout": "读取 Git 状态超时，请重试。",
+    "changes.error.metadataLimit": "Git 状态数据量过大，无法完整读取；请在仓库外清理部分未追踪文件后重试。",
+    "changes.error.gitMissing": "宿主环境未检测到 git 命令。",
+    "changes.error.gitError": "Git 状态读取失败，请重试。",
     "header.detached": "游离 HEAD",
     "header.unborn": "无提交",
     "header.dirtyTooltip": "工作区有未提交变更：已暂存 {staged}、已修改 {modified}、未跟踪 {untracked}、冲突 {conflicted}",
@@ -1260,7 +1436,7 @@ const LOCALES = {
   en: {
     "tab.title": "Git Log",
     "guide.title": "Git Log",
-    "guide.description": "Inspect branches, commit graph, commit details and file diffs for the active workspace.",
+    "guide.description": "Inspect branches, commit graph, file diffs, and staged or untracked file status for the active workspace.",
     "shortcut.label": "Open Git Log",
     "shortcut.noSession": "No active session with a workspace",
     "filesAction.tooltip": "Open Git Log",
@@ -1278,7 +1454,23 @@ const LOCALES = {
     "empty.noMatches.title": "No matching commits",
     "empty.noMatches.sub": "Try clearing filters or changing the selected branch.",
     "header.refresh": "Refresh Git Log",
+    "header.refreshChanges": "Refresh staged and untracked",
     "header.searchToggle": "Toggle search filter",
+    "view.switchLabel": "Git Log content",
+    "view.history": "History",
+    "view.changes": "Staged & untracked",
+    "changes.loading": "Reading staged and untracked files…",
+    "changes.scopeNote": "Read-only status list without diffs or file contents. Unstaged edits, intent-to-add and conflicted files are not listed.",
+    "changes.staged": "Staged ({count})",
+    "changes.untracked": "Untracked ({count})",
+    "changes.stagedEmpty": "No staged changes.",
+    "changes.untrackedEmpty": "No untracked files.",
+    "changes.groupTruncated": "Showing first {shown} of {total} entries.",
+    "changes.directory": "Directory",
+    "changes.error.timeout": "Reading Git status timed out. Try again.",
+    "changes.error.metadataLimit": "Git status exceeded the metadata limit. Reduce untracked files outside the plugin and retry.",
+    "changes.error.gitMissing": "Git executable not found on host.",
+    "changes.error.gitError": "Failed to read Git status. Try again.",
     "header.detached": "detached",
     "header.unborn": "unborn",
     "header.dirtyTooltip": "Working tree changes: {staged} staged, {modified} modified, {untracked} untracked, {conflicted} conflicted",
@@ -1442,11 +1634,16 @@ async function fetchGitJson(path, queryObj, signal) {
   try {
     payload = await res.json();
   } catch {
-    throw new Error(`HTTP ${res.status}`);
+    const error = new Error(`HTTP ${res.status}`);
+    error.httpStatus = res.status;
+    throw error;
   }
   if (!res.ok || !payload || payload.ok === false) {
     const msg = payload?.error?.message || `HTTP ${res.status}`;
-    throw new Error(msg);
+    const error = new Error(msg);
+    error.httpStatus = res.status;
+    if (typeof payload?.error?.code === "string") error.code = payload.error.code;
+    throw error;
   }
   return payload;
 }
@@ -1834,6 +2031,17 @@ function DiffViewer({ diffState, t }) {
 
 /* ---------- Main Body Component ---------- */
 
+function createEmptyChangesState(contextKey = "") {
+  return {
+    contextKey,
+    loading: false,
+    data: null,
+    error: null,
+    errorCode: null,
+    httpStatus: null,
+  };
+}
+
 function createGitLogComponents(tabBadgeStore, resolveTranslate) {
   const visibilityStore = createTabVisibilityStore();
 
@@ -1870,12 +2078,25 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     const overviewAbortRef = useRef(null);
     const commitsAbortRef = useRef(null);
     const detailAbortRef = useRef(null);
+    const changesAbortRef = useRef(null);
+    const changesGenerationRef = useRef(0);
+    const changesRequestIdRef = useRef(0);
     const diffInFlightRef = useRef(new Set());
     const copyTimerRef = useRef(null);
     const lastRefreshAtRef = useRef(0);
 
+    const contextKey = JSON.stringify([sessionId, cwd ?? ""]);
+    const [activeView, setActiveView] = useState("history");
+    const activeViewRef = useRef(activeView);
+    activeViewRef.current = activeView;
+    const visibleRef = useRef(Boolean(tab.visible));
+    visibleRef.current = Boolean(tab.visible);
+    const contextKeyRef = useRef(contextKey);
+    contextKeyRef.current = contextKey;
+
     const [paneWidth, setPaneWidth] = useState(400);
     const [overviewState, setOverviewState] = useState({ loading: false, data: null, error: null });
+    const [changesState, setChangesState] = useState(() => createEmptyChangesState(contextKey));
     const [selectedRef, setSelectedRef] = useState(HEAD_REF);
     const [searchOpen, setSearchOpen] = useState(false);
     const [draftQuery, setDraftQuery] = useState("");
@@ -1945,6 +2166,8 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       overviewAbortRef.current?.abort();
       commitsAbortRef.current?.abort();
       detailAbortRef.current?.abort();
+      changesAbortRef.current?.abort();
+      changesGenerationRef.current += 1;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       diffInFlightRef.current.clear();
     }, [tab.id]);
@@ -1971,6 +2194,75 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           error: err instanceof Error ? err.message : String(err),
         });
         return null;
+      }
+    }, []);
+
+    const loadChanges = useCallback(async (targetCwd, targetSessionId, generation) => {
+      const targetContextKey = JSON.stringify([targetSessionId, targetCwd ?? ""]);
+      // Effects from the same commit can still close over the previous view.
+      // Re-check the live refs before starting any host work, not only on response.
+      if (
+        changesGenerationRef.current !== generation
+        || contextKeyRef.current !== targetContextKey
+        || activeViewRef.current !== "changes"
+        || !visibleRef.current
+      ) {
+        return null;
+      }
+      changesAbortRef.current?.abort();
+      if (!targetCwd) {
+        setChangesState(createEmptyChangesState(targetContextKey));
+        return null;
+      }
+
+      const ac = new AbortController();
+      const requestId = changesRequestIdRef.current + 1;
+      changesRequestIdRef.current = requestId;
+      changesAbortRef.current = ac;
+      setChangesState({
+        ...createEmptyChangesState(targetContextKey),
+        loading: true,
+      });
+
+      const isCurrent = () => (
+        changesRequestIdRef.current === requestId
+        && changesGenerationRef.current === generation
+        && contextKeyRef.current === targetContextKey
+        && activeViewRef.current === "changes"
+        && visibleRef.current
+      );
+
+      try {
+        const data = await fetchGitJson(
+          CHANGES_PATH,
+          { cwd: targetCwd, sessionId: targetSessionId },
+          ac.signal,
+        );
+        if (!isCurrent() || ac.signal.aborted) return null;
+        setChangesState({
+          contextKey: targetContextKey,
+          loading: false,
+          data,
+          error: null,
+          errorCode: null,
+          httpStatus: null,
+        });
+        return data;
+      } catch (err) {
+        if (!isCurrent() || ac.signal.aborted) return null;
+        setChangesState({
+          contextKey: targetContextKey,
+          loading: false,
+          data: null,
+          error: err instanceof Error ? err.message : String(err),
+          errorCode: typeof err?.code === "string" ? err.code : null,
+          httpStatus: Number.isInteger(err?.httpStatus) ? err.httpStatus : null,
+        });
+        return null;
+      } finally {
+        if (changesRequestIdRef.current === requestId && changesAbortRef.current === ac) {
+          changesAbortRef.current = null;
+        }
       }
     }, []);
 
@@ -2071,6 +2363,11 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
 
     // Reset state cleanly whenever workspace `cwd` changes.
     useEffect(() => {
+      activeViewRef.current = "history";
+      setActiveView("history");
+      changesGenerationRef.current += 1;
+      changesAbortRef.current?.abort();
+      setChangesState(createEmptyChangesState(contextKey));
       setSelectedRef(HEAD_REF);
       setDraftQuery("");
       setAppliedQuery("");
@@ -2081,13 +2378,13 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       setExpandedFiles({});
       lastRefreshAtRef.current = Date.now();
       void loadOverview(cwd, sessionId);
-    }, [cwd, sessionId, loadOverview]);
+    }, [cwd, sessionId, contextKey, loadOverview]);
 
     // Fetch commits whenever overview becomes ready or filter changes.
     const repoState = overviewState.data?.state;
     const repoRoot = overviewState.data?.repoRoot;
     useEffect(() => {
-      if (!cwd || repoState !== "ready") return;
+      if (activeView !== "history" || !cwd || repoState !== "ready") return;
       void loadCommits({
         targetCwd: cwd,
         targetSessionId: sessionId,
@@ -2097,7 +2394,27 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
         skip: 0,
         append: false,
       });
-    }, [cwd, sessionId, repoState, selectedRef, appliedQuery, searchScope, loadCommits]);
+    }, [activeView, cwd, sessionId, repoState, selectedRef, appliedQuery, searchScope, loadCommits]);
+
+    // Own the complete changes-request lifecycle, including keepMounted visibility.
+    useEffect(() => {
+      changesAbortRef.current?.abort();
+      const generation = changesGenerationRef.current + 1;
+      changesGenerationRef.current = generation;
+
+      if (activeView !== "changes" || !tab.visible || !cwd || repoState !== "ready") {
+        setChangesState(createEmptyChangesState(contextKey));
+        return;
+      }
+
+      void loadChanges(cwd, sessionId, generation);
+      return () => {
+        if (changesGenerationRef.current === generation) {
+          changesGenerationRef.current += 1;
+        }
+        changesAbortRef.current?.abort();
+      };
+    }, [activeView, tab.visible, cwd, sessionId, repoState, contextKey, loadChanges]);
 
     // Debounce typing in search bar.
     useEffect(() => {
@@ -2108,9 +2425,12 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     }, [draftQuery]);
 
     const refreshAll = useCallback(async () => {
-      if (!cwd) return;
+      if (!cwd || activeViewRef.current !== "history") return;
+      const refreshContextKey = contextKeyRef.current;
+      const isFresh = () => contextKeyRef.current === refreshContextKey && activeViewRef.current === "history";
       lastRefreshAtRef.current = Date.now();
       const ov = await loadOverview(cwd, sessionId);
+      if (!isFresh()) return;
       if (ov?.state === "ready") {
         await loadCommits({
           targetCwd: cwd,
@@ -2121,15 +2441,43 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           skip: 0,
           append: false,
         });
-        if (selectedHash) {
+        if (selectedHash && isFresh()) {
           await loadCommitDetail(cwd, sessionId, selectedHash);
         }
       }
     }, [cwd, sessionId, selectedRef, appliedQuery, searchScope, selectedHash, loadOverview, loadCommits, loadCommitDetail]);
 
+    const refreshChanges = useCallback(async () => {
+      if (!cwd || activeViewRef.current !== "changes" || !visibleRef.current) return;
+      lastRefreshAtRef.current = Date.now();
+      const generation = changesGenerationRef.current;
+      await Promise.all([
+        loadOverview(cwd, sessionId),
+        loadChanges(cwd, sessionId, generation),
+      ]);
+    }, [cwd, sessionId, loadOverview, loadChanges]);
+
+    const refreshCurrentView = useCallback(async () => {
+      if (activeViewRef.current === "changes") {
+        await refreshChanges();
+      } else {
+        await refreshAll();
+      }
+    }, [refreshAll, refreshChanges]);
+
+    const switchView = useCallback((nextView) => {
+      if (nextView !== "history" && nextView !== "changes") return;
+      if (activeViewRef.current === nextView) return;
+      activeViewRef.current = nextView;
+      changesGenerationRef.current += 1;
+      changesAbortRef.current?.abort();
+      setChangesState(createEmptyChangesState(contextKeyRef.current));
+      setActiveView(nextView);
+    }, []);
+
     useEffect(
-      () => tab.actions.bindCommands({ refresh: () => { void refreshAll(); } }),
-      [tab.actions, refreshAll],
+      () => tab.actions.bindCommands({ refresh: () => { void refreshCurrentView(); } }),
+      [tab.actions, refreshCurrentView],
     );
 
     // Refresh softly when window regains focus or tab becomes visible again.
@@ -2138,11 +2486,11 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       const maybeRefresh = () => {
         if (!tab.visible || !cwd) return;
         if (Date.now() - lastRefreshAtRef.current < AUTO_REFRESH_MIN_GAP_MS) return;
-        void refreshAll();
+        void refreshCurrentView();
       };
       window.addEventListener("focus", maybeRefresh);
       return () => window.removeEventListener("focus", maybeRefresh);
-    }, [tab.visible, cwd, refreshAll]);
+    }, [tab.visible, cwd, refreshCurrentView]);
 
     const selectCommit = useCallback((hash) => {
       if (!hash || !cwd) return;
@@ -2263,7 +2611,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           "div",
           { className: "dsh-gl-empty" },
           h("p", { className: "dsh-gl-empty-title" }, overviewState.error),
-          h("button", { type: "button", className: "dsh-gl-btn", onClick: () => { void refreshAll(); } }, t("error.retry")),
+          h("button", { type: "button", className: "dsh-gl-btn", onClick: () => { void refreshCurrentView(); } }, t("error.retry")),
         ),
       );
     }
@@ -2293,7 +2641,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           h("p", { className: "dsh-gl-empty-sub" }, subText),
           h(
             "button",
-            { type: "button", className: "dsh-gl-btn", onClick: () => { void refreshAll(); } },
+            { type: "button", className: "dsh-gl-btn", onClick: () => { void refreshCurrentView(); } },
             h(RefreshIcon, { size: 12, spinning: overviewState.loading }),
             t("error.retry"),
           ),
@@ -2302,7 +2650,8 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
     }
 
     const overview = overviewState.data;
-    const isBusy = overviewState.loading || commitsState.loading;
+    const isBusy = overviewState.loading || (activeView === "changes" ? changesState.loading : commitsState.loading);
+    const refreshLabel = activeView === "changes" ? t("header.refreshChanges") : t("header.refresh");
     const localBranches = (overview?.branches ?? []).filter((b) => b.kind === "local");
     const remoteBranches = (overview?.branches ?? []).filter((b) => b.kind === "remote");
     const tags = overview?.tags ?? [];
@@ -2343,40 +2692,59 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       h(
         "div",
         { className: "dsh-gl-header-actions" },
-        h(
-          "button",
-          {
-            type: "button",
-            className: "dsh-gl-icon-btn",
-            "aria-label": t("header.searchToggle"),
-            "aria-expanded": searchOpen ? "true" : "false",
-            title: t("header.searchToggle"),
-            onClick: () => {
-              const next = !searchOpen;
-              setSearchOpen(next);
-              if (next) {
-                setTimeout(() => searchInputRef.current?.focus(), 0);
-              } else {
-                setDraftQuery("");
-                setAppliedQuery("");
-              }
+        activeView === "history"
+          ? h(
+            "button",
+            {
+              type: "button",
+              className: "dsh-gl-icon-btn",
+              "aria-label": t("header.searchToggle"),
+              "aria-expanded": searchOpen ? "true" : "false",
+              title: t("header.searchToggle"),
+              onClick: () => {
+                const next = !searchOpen;
+                setSearchOpen(next);
+                if (next) {
+                  setTimeout(() => searchInputRef.current?.focus(), 0);
+                } else {
+                  setDraftQuery("");
+                  setAppliedQuery("");
+                }
+              },
             },
-          },
-          h(SearchIcon, { size: 14 }),
-        ),
+            h(SearchIcon, { size: 14 }),
+          )
+          : null,
         h(
           "button",
           {
             type: "button",
             className: "dsh-gl-icon-btn",
-            "aria-label": t("header.refresh"),
+            "aria-label": refreshLabel,
             "aria-keyshortcuts": tab.refreshShortcut?.aria,
-            title: t("header.refresh"),
-            onClick: () => { void refreshAll(); },
+            title: refreshLabel,
+            onClick: () => { void refreshCurrentView(); },
           },
           h(RefreshIcon, { size: 14, spinning: isBusy }),
         ),
       ),
+    );
+
+    const viewSwitchEl = h(
+      "div",
+      { className: "dsh-gl-view-switch", role: "group", "aria-label": t("view.switchLabel") },
+      ...["history", "changes"].map((view) => h(
+        "button",
+        {
+          key: view,
+          type: "button",
+          className: `dsh-gl-view-btn${activeView === view ? " dsh-gl-view-btn--active" : ""}`,
+          "aria-pressed": activeView === view ? "true" : "false",
+          "data-git-log-view": view,
+          onClick: () => switchView(view),
+        },
+        t(`view.${view}`),
+      )),
     );
 
     const controlsEl = h(
@@ -2538,7 +2906,7 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
           "div",
           { className: "dsh-gl-error-banner" },
           h("span", null, commitsState.error),
-          h("button", { type: "button", className: "dsh-gl-btn", onClick: () => { void refreshAll(); } }, t("error.retry")),
+          h("button", { type: "button", className: "dsh-gl-btn", onClick: () => { void refreshCurrentView(); } }, t("error.retry")),
         )
         : null,
       commitsState.loading && commitsState.commits.length === 0
@@ -2781,6 +3149,99 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
       )
       : null;
 
+    const currentChangesState = changesState.contextKey === contextKey
+      ? changesState
+      : createEmptyChangesState(contextKey);
+    const changesData = currentChangesState.data?.state === "ready" ? currentChangesState.data : null;
+    const changesErrorText = currentChangesState.errorCode === "timeout"
+      ? t("changes.error.timeout")
+      : currentChangesState.errorCode === "metadata-limit"
+        ? t("changes.error.metadataLimit")
+        : currentChangesState.errorCode === "git-missing"
+          ? t("changes.error.gitMissing")
+          : currentChangesState.errorCode === "git-error"
+            ? t("changes.error.gitError")
+            : currentChangesState.error;
+
+    const renderChangeGroup = (titleKey, group, emptyKey) => {
+      const files = group?.files ?? [];
+      const totalFiles = group?.totalFiles ?? files.length;
+      return h(
+        "section",
+        { className: "dsh-gl-change-group" },
+        h("h3", { className: "dsh-gl-change-heading" }, t(titleKey, { count: totalFiles })),
+        group?.truncated
+          ? h(
+            "div",
+            { className: "dsh-gl-change-note" },
+            t("changes.groupTruncated", { shown: files.length, total: totalFiles }),
+          )
+          : null,
+        files.length === 0
+          ? h("div", { className: "dsh-gl-change-empty" }, t(emptyKey))
+          : h(
+            "ul",
+            { className: "dsh-gl-change-list" },
+            ...files.map((file) => {
+              const labelText = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
+              const badgeClass = file.status === "?"
+                ? "dsh-gl-file-badge--untracked"
+                : `dsh-gl-file-badge--${file.status}`;
+              return h(
+                "li",
+                {
+                  key: `${file.status}:${file.oldPath ?? ""}:${file.path}`,
+                  className: "dsh-gl-change-file",
+                  "data-change-kind": file.kind ?? "file",
+                },
+                h("span", { className: `dsh-gl-file-badge ${badgeClass}` }, file.status),
+                h("span", { className: "dsh-gl-file-path", title: labelText }, labelText),
+                file.kind === "directory"
+                  ? h("span", { className: "dsh-gl-change-kind" }, t("changes.directory"))
+                  : null,
+              );
+            }),
+          ),
+      );
+    };
+
+    const changesUnavailableText = currentChangesState.data && currentChangesState.data.state !== "ready"
+      ? currentChangesState.data.state === "git-missing"
+        ? t("changes.error.gitMissing")
+        : currentChangesState.data.state === "not-git"
+          ? t("empty.notGit.title")
+          : currentChangesState.data.state === "dir-missing"
+            ? t("empty.dirMissing.title")
+            : t("empty.bareRepo.title")
+      : null;
+
+    const changesPaneEl = h(
+      "div",
+      { className: "dsh-gl-changes-pane" },
+      h("div", { className: "dsh-gl-change-scope" }, t("changes.scopeNote")),
+      currentChangesState.loading
+        ? h("div", { className: "dsh-gl-change-loading", role: "status" }, t("changes.loading"))
+        : changesErrorText || changesUnavailableText
+          ? h(
+            "div",
+            { className: "dsh-gl-error-banner", role: "alert" },
+            h("span", null, changesErrorText || changesUnavailableText),
+            h(
+              "button",
+              { type: "button", className: "dsh-gl-btn", onClick: () => { void refreshCurrentView(); } },
+              t("error.retry"),
+            ),
+          )
+          : changesData
+            ? h(
+              Fragment,
+              null,
+              renderChangeGroup("changes.staged", changesData.staged, "changes.stagedEmpty"),
+              renderChangeGroup("changes.untracked", changesData.untracked, "changes.untrackedEmpty"),
+            )
+            : h("div", { className: "dsh-gl-change-loading" }, t("changes.loading")),
+    );
+
     const bodyClasses = [
       "dsh-gl-body",
       isWide ? "dsh-gl-body--wide" : "",
@@ -2790,10 +3251,18 @@ function createGitLogComponents(tabBadgeStore, resolveTranslate) {
 
     return h(
       "div",
-      { ref: rootRef, className: "dsh-gl-root", "data-git-log-state": "ready" },
+      {
+        ref: rootRef,
+        className: "dsh-gl-root",
+        "data-git-log-state": "ready",
+        "data-git-log-active-view": activeView,
+      },
       headerEl,
-      controlsEl,
-      h("div", { className: bodyClasses }, listPaneEl, detailPaneEl),
+      viewSwitchEl,
+      activeView === "history" ? controlsEl : null,
+      activeView === "history"
+        ? h("div", { className: bodyClasses }, listPaneEl, detailPaneEl)
+        : changesPaneEl,
     );
   }
 

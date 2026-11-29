@@ -1,7 +1,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,9 +18,13 @@ import {
   getCommits,
   getFileDiff,
   getOverview,
+  getWorkspaceChanges,
   isSafeRefSyntax,
   isValidCommitHash,
+  normalizeWorkspaceStatusError,
+  iterateStatusEntries,
   parseStatusSummary,
+  validateWorkspaceStatusResult,
 } from "../src/host/git.js";
 
 const tempDirs = [];
@@ -128,6 +132,71 @@ test("input validators and status summary handle invalid inputs safely", () => {
   });
 });
 
+test("status entries preserve special paths and rename pairing while filtering semantics stay consistent", () => {
+  const specialPath = "odd name\n\\snow 中文.txt";
+  const raw = [
+    `M  ${specialPath}\0`,
+    " M unstaged.txt\0",
+    "?? untracked.txt\0",
+    "R  renamed-new.txt\0renamed-old.txt\0",
+    "C  copied-new.txt\0copied-old.txt\0",
+    "T  type.txt\0",
+    "DD dd.txt\0",
+    "AU au.txt\0",
+    "UD ud.txt\0",
+    "UA ua.txt\0",
+    "DU du.txt\0",
+    "AA aa.txt\0",
+    "UU uu.txt\0",
+  ].join("");
+  const entries = Array.from(iterateStatusEntries(raw));
+  assert.equal(entries.length, 13);
+  assert.equal(entries[0].path, specialPath);
+  assert.deepEqual(entries[3], {
+    indexStatus: "R",
+    workTreeStatus: " ",
+    path: "renamed-new.txt",
+    oldPath: "renamed-old.txt",
+    conflicted: false,
+    untracked: false,
+  });
+  assert.equal(entries[4].oldPath, "copied-old.txt");
+  assert.equal(entries.filter((entry) => entry.conflicted).length, 7);
+
+  const summary = parseStatusSummary(raw);
+  assert.deepEqual(summary, {
+    dirty: true,
+    staged: 4,
+    modified: 1,
+    untracked: 1,
+    conflicted: 7,
+    total: 13,
+  });
+});
+
+test("workspace status failures retain structured timeout, metadata, missing-git and git errors", () => {
+  const base = { timedOut: false, enoent: false, exitCode: 0, stderr: "" };
+  assert.throws(
+    () => validateWorkspaceStatusResult({ ...base, timedOut: true, exitCode: null }),
+    (err) => err.status === 504 && err.code === "timeout",
+  );
+  assert.throws(
+    () => validateWorkspaceStatusResult({ ...base, enoent: true, exitCode: null }),
+    (err) => err.status === 500 && err.code === "git-missing",
+  );
+  assert.throws(
+    () => validateWorkspaceStatusResult({ ...base, exitCode: 128, stderr: "status broke\n" }),
+    (err) => err.status === 500 && err.code === "git-error" && err.message === "git status failed." && !err.message.includes("status broke"),
+  );
+  assert.doesNotThrow(() => validateWorkspaceStatusResult(base));
+
+  const overflow = normalizeWorkspaceStatusError(new Error("git command output exceeded maximum buffer limit"));
+  assert.equal(overflow.status, 413);
+  assert.equal(overflow.code, "metadata-limit");
+  const original = new Error("other failure");
+  assert.equal(normalizeWorkspaceStatusError(original), original);
+});
+
 test("getOverview and getCommits handle no-workspace, missing dir, non-git, and unborn repo", async () => {
   assert.deepEqual(await getOverview(undefined), { ok: true, state: "no-workspace" });
 
@@ -149,6 +218,14 @@ test("getOverview and getCommits handle no-workspace, missing dir, non-git, and 
   const unbornLog = await getCommits(unbornRepo);
   assert.equal(unbornLog.unborn, true);
   assert.deepEqual(unbornLog.commits, []);
+
+  writeFileSync(join(unbornRepo, "staged.txt"), "staged\n");
+  gitSync(unbornRepo, ["add", "staged.txt"]);
+  writeFileSync(join(unbornRepo, "untracked.txt"), "untracked\n");
+  const unbornChanges = await getWorkspaceChanges(unbornRepo);
+  assert.equal(unbornChanges.state, "ready");
+  assert.deepEqual(unbornChanges.staged.files, [{ status: "A", path: "staged.txt", oldPath: null }]);
+  assert.deepEqual(unbornChanges.untracked.files, [{ status: "?", path: "untracked.txt", kind: "file" }]);
 });
 
 test("real git repo: root commit, unicode paths, rename, merge, branches, tags, search, pagination, diff & truncation", async () => {
@@ -299,6 +376,143 @@ test("real git repo: root commit, unicode paths, rename, merge, branches, tags, 
   const truncDiff = await getFileDiff(repo, cBig, "big.js", { maxDiffBytes: 1200 });
   assert.equal(truncDiff.truncated, true);
   assert.ok(Buffer.byteLength(truncDiff.patch, "utf8") <= 1200);
+});
+
+test("workspace changes list exact staged states and untracked files without content previews", async () => {
+  const repo = makeTempDir("workspace-changes-");
+  gitSync(repo, ["init", "-b", "main"]);
+  const initialFiles = {
+    ".gitignore": "ignored.tmp\n",
+    "modify.txt": "before\n",
+    "delete.txt": "delete\n",
+    "rename-old.txt": "rename\n",
+    "both.txt": "base\n",
+    "unstaged.txt": "base\n",
+    "type.txt": "type\n",
+  };
+  for (const [name, content] of Object.entries(initialFiles)) {
+    writeFileSync(join(repo, name), content);
+  }
+  gitSync(repo, ["add", "."]);
+  gitSync(repo, ["commit", "-m", "initial"]);
+
+  writeFileSync(join(repo, "modify.txt"), "staged modification\n");
+  gitSync(repo, ["add", "modify.txt"]);
+  gitSync(repo, ["rm", "delete.txt"]);
+  gitSync(repo, ["mv", "rename-old.txt", "rename-new.txt"]);
+
+  writeFileSync(join(repo, "both.txt"), "staged version\n");
+  gitSync(repo, ["add", "both.txt"]);
+  writeFileSync(join(repo, "both.txt"), "unstaged version\n");
+  writeFileSync(join(repo, "am-new.txt"), "staged addition\n");
+  gitSync(repo, ["add", "am-new.txt"]);
+  writeFileSync(join(repo, "am-new.txt"), "later unstaged edit\n");
+
+  writeFileSync(join(repo, "unstaged.txt"), "unstaged only\n");
+  writeFileSync(join(repo, "ita.txt"), "intent to add\n");
+  gitSync(repo, ["add", "-N", "ita.txt"]);
+
+  if (process.platform !== "win32") {
+    rmSync(join(repo, "type.txt"));
+    symlinkSync("modify.txt", join(repo, "type.txt"));
+    gitSync(repo, ["add", "type.txt"]);
+  }
+
+  const sub = makeTempDir("workspace-submodule-");
+  gitSync(sub, ["init", "-b", "main"]);
+  writeFileSync(join(sub, "sub.txt"), "sub\n");
+  gitSync(sub, ["add", "."]);
+  gitSync(sub, ["commit", "-m", "sub initial"]);
+  gitSync(repo, ["-c", "protocol.file.allow=always", "submodule", "add", sub, "vendor/sub"]);
+
+  writeFileSync(join(repo, "untracked.txt"), "untracked\n");
+  mkdirSync(join(repo, "nested/dir"), { recursive: true });
+  writeFileSync(join(repo, "nested/dir/中文.txt"), "nested\n");
+  writeFileSync(join(repo, "ignored.tmp"), "ignored\n");
+  writeFileSync(join(repo, "info-excluded.tmp"), "ignored by info exclude\n");
+  appendFileSync(join(repo, ".git/info/exclude"), "info-excluded.tmp\n");
+  const specialPath = process.platform === "win32" ? "odd name 中文.txt" : "odd name\n\\snow 中文.txt";
+  writeFileSync(join(repo, specialPath), "special\n");
+
+  const nestedRepo = join(repo, "nested-repo");
+  mkdirSync(nestedRepo);
+  gitSync(nestedRepo, ["init", "-b", "main"]);
+  writeFileSync(join(nestedRepo, "inner.txt"), "inner\n");
+
+  const changes = await getWorkspaceChanges(repo);
+  assert.equal(changes.state, "ready");
+  const stagedByPath = new Map(changes.staged.files.map((file) => [file.path, file]));
+  assert.equal(stagedByPath.get("modify.txt")?.status, "M");
+  assert.equal(stagedByPath.get("delete.txt")?.status, "D");
+  assert.deepEqual(stagedByPath.get("rename-new.txt"), {
+    status: "R",
+    path: "rename-new.txt",
+    oldPath: "rename-old.txt",
+  });
+  assert.equal(stagedByPath.get("both.txt")?.status, "M");
+  assert.equal(stagedByPath.get("am-new.txt")?.status, "A");
+  assert.equal(stagedByPath.get("vendor/sub")?.status, "A");
+  if (process.platform !== "win32") assert.equal(stagedByPath.get("type.txt")?.status, "T");
+
+  const untrackedPaths = changes.untracked.files.map((file) => file.path);
+  assert.ok(untrackedPaths.includes("untracked.txt"));
+  assert.ok(untrackedPaths.includes("nested/dir/中文.txt"));
+  assert.ok(untrackedPaths.includes(specialPath));
+  assert.ok(!untrackedPaths.includes("ignored.tmp"));
+  assert.ok(!untrackedPaths.includes("info-excluded.tmp"));
+  assert.ok(!untrackedPaths.includes("ita.txt"));
+  assert.ok(!stagedByPath.has("unstaged.txt"));
+  assert.ok(!stagedByPath.has("ita.txt"));
+  assert.deepEqual(
+    changes.untracked.files.find((file) => file.path === "nested-repo/"),
+    { status: "?", path: "nested-repo/", kind: "directory" },
+  );
+  assert.ok(!untrackedPaths.includes("nested-repo/inner.txt"));
+});
+
+test("workspace changes omit active conflicts and include resolved staged files", async () => {
+  const repo = makeTempDir("workspace-conflict-");
+  gitSync(repo, ["init", "-b", "main"]);
+  writeFileSync(join(repo, "conflict.txt"), "base\n");
+  gitSync(repo, ["add", "."]);
+  gitSync(repo, ["commit", "-m", "base"]);
+
+  gitSync(repo, ["checkout", "-b", "other"]);
+  writeFileSync(join(repo, "conflict.txt"), "other\n");
+  gitSync(repo, ["commit", "-am", "other"]);
+  gitSync(repo, ["checkout", "main"]);
+  writeFileSync(join(repo, "conflict.txt"), "main\n");
+  gitSync(repo, ["commit", "-am", "main"]);
+  assert.throws(() => gitSync(repo, ["merge", "other"]));
+
+  const conflicted = await getWorkspaceChanges(repo);
+  assert.equal(conflicted.staged.files.some((file) => file.path === "conflict.txt"), false);
+  assert.equal(conflicted.untracked.files.some((file) => file.path === "conflict.txt"), false);
+
+  writeFileSync(join(repo, "conflict.txt"), "resolved\n");
+  gitSync(repo, ["add", "conflict.txt"]);
+  const resolved = await getWorkspaceChanges(repo);
+  assert.deepEqual(resolved.staged.files, [{ status: "M", path: "conflict.txt", oldPath: null }]);
+});
+
+test("workspace changes cap each group independently at 500 entries", async () => {
+  const repo = makeTempDir("workspace-cap-");
+  gitSync(repo, ["init", "-b", "main"]);
+  for (let i = 0; i < 501; i += 1) {
+    writeFileSync(join(repo, `staged-${String(i).padStart(3, "0")}.txt`), "s\n");
+  }
+  gitSync(repo, ["add", "."]);
+  for (let i = 0; i < 501; i += 1) {
+    writeFileSync(join(repo, `untracked-${String(i).padStart(3, "0")}.txt`), "u\n");
+  }
+
+  const changes = await getWorkspaceChanges(repo);
+  assert.equal(changes.staged.files.length, 500);
+  assert.equal(changes.staged.totalFiles, 501);
+  assert.equal(changes.staged.truncated, true);
+  assert.equal(changes.untracked.files.length, 500);
+  assert.equal(changes.untracked.totalFiles, 501);
+  assert.equal(changes.untracked.truncated, true);
 });
 
 test("buildGitEnv preserves Windows runtime vars, scrubs secrets/overrides, and isolates git flags", () => {

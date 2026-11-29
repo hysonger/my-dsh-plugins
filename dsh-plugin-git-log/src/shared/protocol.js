@@ -14,6 +14,7 @@ export const PROTOCOL_VERSION = 1;
 export const ROUTE_PREFIX = "/git-log";
 export const API_PREFIX = "/git-log/api";
 export const OVERVIEW_PATH = "/git-log/api/overview";
+export const CHANGES_PATH = "/git-log/api/changes";
 export const COMMITS_PATH = "/git-log/api/commits";
 export const COMMIT_PATH = "/git-log/api/commit";
 export const FILE_DIFF_PATH = "/git-log/api/file-diff";

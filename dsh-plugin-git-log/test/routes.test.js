@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  CHANGES_PATH,
   COMMITS_PATH,
   COMMIT_PATH,
   FILE_DIFF_PATH,
@@ -151,6 +152,24 @@ test("routes serve overview, commits, commit detail, and file diff end-to-end", 
   assert.equal(diffRes.status, 200);
   assert.ok(diffRes.json.lines.some((l) => l.type === "add" && l.text === "console.log(1);"));
 
+  writeFileSync(join(dir, "index.js"), "console.log(2);\n");
+  execFileSync("git", ["add", "index.js"], { cwd: dir });
+  writeFileSync(join(dir, "new file.txt"), "untracked\n");
+  const changesRes = await invoke("GET", `${CHANGES_PATH}?sessionId=sess-99`, headers);
+  assert.equal(changesRes.status, 200);
+  assert.deepEqual(changesRes.json.staged.files, [{ status: "M", path: "index.js", oldPath: null }]);
+  assert.deepEqual(changesRes.json.untracked.files, [{ status: "?", path: "new file.txt", kind: "file" }]);
+  const noChangesHeader = await invoke("GET", `${CHANGES_PATH}?cwd=${encodeURIComponent(dir)}`);
+  assert.equal(noChangesHeader.status, 403);
+  const headChanges = await invoke("HEAD", `${CHANGES_PATH}?cwd=${encodeURIComponent(dir)}`, headers);
+  assert.equal(headChanges.status, 200);
+  assert.equal(headChanges.text, "");
+  const postChanges = await invoke("POST", CHANGES_PATH, headers);
+  assert.equal(postChanges.status, 405);
+  const badChangesCwd = await invoke("GET", `${CHANGES_PATH}?cwd=relative%2Fpath`, headers);
+  assert.equal(badChangesCwd.status, 400);
+  assert.equal(badChangesCwd.json.error.code, "bad-request");
+
   // Validation errors return 400
   const badLimit = await invoke("GET", `${COMMITS_PATH}?cwd=${encodeURIComponent(dir)}&limit=0`, headers);
   assert.equal(badLimit.status, 400);
@@ -181,6 +200,14 @@ test("security fences reject remote peers, DNS rebinding Host, cross-site header
   // 3. Sec-Fetch-Site: cross-site blocked
   assert.equal(
     (await invoke("GET", HEALTH_PATH, { host: "127.0.0.1:4321", "sec-fetch-site": "cross-site" })).status,
+    403,
+  );
+  assert.equal(
+    (await invoke("GET", CHANGES_PATH, {
+      host: "127.0.0.1:4321",
+      "sec-fetch-site": "cross-site",
+      [REQUEST_HEADER]: REQUEST_HEADER_VALUE,
+    })).status,
     403,
   );
 
